@@ -109,4 +109,25 @@ HMM_INTERNAL block *findFirstFit(size_t size);
 HMM_INTERNAL block *growHeap(size_t size);
 HMM_INTERNAL void trimHeap(void);
 
+HMM_INTERNAL block *findPhysicalBlockByPayload(const void *payload);
+
+HMM_INTERNAL block *requireAllocatedBlock(const void *payload);
+HMM_INTERNAL block *findIndexedBlockByPayload(const void *payload);
+HMM_INTERNAL bool validateHeap(void);
+
+HMM_INTERNAL bool reserveBlockIndex(size_t heapBytes);
+HMM_INTERNAL bool registerBlockOffset(size_t offset);
+HMM_INTERNAL bool unregisterBlockOffset(size_t offset);
+HMM_INTERNAL bool isRegisteredBlockOffset(size_t offset);
+HMM_INTERNAL size_t getBlockIndexCapacity(void);
+HMM_INTERNAL bool releaseBlockIndex(void);
+HMM_INTERNAL size_t getBlockIndexCount(void);
+
+HMM_INTERNAL bool getBlockOffset(const block *current, size_t *offset);
+HMM_INTERNAL void trackPhysicalBlock(block *current);
+HMM_INTERNAL void untrackPhysicalBlock(block *current);
+HMM_INTERNAL _Noreturn void reportBlockIndexError(void);
+
+HMM_INTERNAL _Noreturn void reportHeapError(const char *message, size_t length);
+
 #endif

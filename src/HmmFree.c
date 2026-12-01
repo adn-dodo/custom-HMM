@@ -8,6 +8,8 @@
 
 static void mergePhysicalBlocks(block *left, block *right)
 {
+    untrackPhysicalBlock(right);
+
     setBlockSize(left, getBlockSize(left) + (HEADER_SIZE + getBlockSize(right)));
 
     block *after = getNextPhysicalBlock(left);
@@ -25,11 +27,7 @@ void HmmFree(void *ptr)
         return;
     }
 
-    block *current = payloadToBlock(ptr);
-
-    if (isBlockFree(current)) {
-        return;
-    }
+    block *current = requireAllocatedBlock(ptr);
 
     markBlockFree(current);
 

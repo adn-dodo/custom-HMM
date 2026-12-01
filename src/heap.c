@@ -33,8 +33,31 @@ static unsigned char *increaseProgramBreak(size_t size)
         }
     }
 
+    bool initialGrowth = heapState.programBreak == NULL;
+    size_t existingBytes = 0;
+
+    if (!initialGrowth) {
+        uintptr_t initialAddress = (uintptr_t)heapState.initialProgramBreak;
+
+        uintptr_t currentAddress = (uintptr_t)currentBreak;
+
+        if (currentAddress < initialAddress) {
+            return NULL;
+        }
+
+        existingBytes = currentAddress - initialAddress;
+    }
+
+    if (size > SIZE_MAX - existingBytes || !reserveBlockIndex(existingBytes + size)) {
+        return NULL;
+    }
+
     void *oldBreak = sbrk((intptr_t)(size + padding));
     if (oldBreak == (void *)-1) {
+        if (initialGrowth && !releaseBlockIndex()) {
+            reportBlockIndexError();
+        }
+
         return NULL;
     }
 
@@ -48,8 +71,35 @@ static unsigned char *increaseProgramBreak(size_t size)
     return start;
 }
 
+static void validateHeapTail(void)
+{
+    block *last = heapState.lastPhysicalBlock;
+
+    if (last == NULL) {
+        if (heapState.initialProgramBreak == NULL && heapState.programBreak == NULL &&
+            heapState.freeListHead == NULL && getBlockIndexCount() == 0) {
+            return;
+        }
+    } else {
+        uintptr_t address = (uintptr_t)last;
+
+        if (address <= UINTPTR_MAX - HEADER_SIZE) {
+            void *payload = (void *)(address + HEADER_SIZE);
+
+            if (findIndexedBlockByPayload(payload) == last) {
+                return;
+            }
+        }
+    }
+
+    static const char message[] = "HMM: corrupted heap tail\n";
+
+    reportHeapError(message, sizeof(message) - 1);
+}
+
 block *growHeap(size_t size)
 {
+    validateHeapTail();
     size_t required;
 
     if (heapState.lastPhysicalBlock != NULL && isBlockFree(heapState.lastPhysicalBlock)) {
@@ -92,12 +142,14 @@ block *growHeap(size_t size)
     newBlock->previousPhysical = heapState.lastPhysicalBlock;
 
     heapState.lastPhysicalBlock = newBlock;
+    trackPhysicalBlock(newBlock);
     insertFreeBlockAtFront(newBlock);
     return newBlock;
 }
 
 void trimHeap(void)
 {
+    validateHeapTail();
     if (heapState.lastPhysicalBlock == NULL || !isBlockFree(heapState.lastPhysicalBlock)) {
         return;
     }
@@ -120,6 +172,10 @@ void trimHeap(void)
         if (sbrk(-((intptr_t)released)) == (void *)-1) {
             insertFreeBlockAtFront(last);
             return;
+        }
+
+        if (!releaseBlockIndex()) {
+            reportBlockIndexError();
         }
 
         heapState.lastPhysicalBlock = NULL;
@@ -150,10 +206,12 @@ void trimHeap(void)
 
     if (remaining == 0) {
         removeFreeBlock(last);
+        untrackPhysicalBlock(last);
     }
 
     if (sbrk(-((intptr_t)released)) == (void *)-1) {
         if (remaining == 0) {
+            trackPhysicalBlock(last);
             insertFreeBlockAtFront(last);
         }
         return;

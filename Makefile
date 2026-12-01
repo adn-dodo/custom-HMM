@@ -19,12 +19,18 @@ SHARED_LIB := $(LIB_DIR)/libhmm.so
 TEST_APP := $(BUILD_DIR)/hmm_test
 VERIFY_APP := $(BUILD_DIR)/break_patterns
 COMPACT_TEST_APP := $(BUILD_DIR)/compact_metadata
+HEAP_INTEGRITY_APP := $(BUILD_DIR)/heap_integrity
+BLOCK_INDEX_APP := $(BUILD_DIR)/block_index
+BLOCK_INDEX_LIFECYCLE_APP := $(BUILD_DIR)/block_index_lifecycle
+INDEXED_LOOKUP_APP := $(BUILD_DIR)/indexed_lookup
+PROTECTION_FAILURES_APP := $(BUILD_DIR)/protection_failures
+PERFORMANCE_APP := $(BUILD_DIR)/performance_benchmark
 BENCHMARK_APP := $(BUILD_DIR)/memory_benchmark
 
 CPPFLAGS := -I$(INC_DIR)
 CFLAGS := -Wall -Wextra -g -fPIC
 
-.PHONY: all static_lib shared_lib test verify benchmark clean
+.PHONY: all static_lib shared_lib test verify benchmark performance clean
 
 all: static_lib test
 
@@ -40,9 +46,14 @@ $(SHARED_LIB): $(OBJS) | $(LIB_DIR)
 
 test: $(TEST_APP)
 
-verify: $(VERIFY_APP) $(COMPACT_TEST_APP)
+verify: $(VERIFY_APP) $(COMPACT_TEST_APP) $(HEAP_INTEGRITY_APP) $(BLOCK_INDEX_APP) $(BLOCK_INDEX_LIFECYCLE_APP) $(INDEXED_LOOKUP_APP) $(PROTECTION_FAILURES_APP)
 	./$(VERIFY_APP)
 	./$(COMPACT_TEST_APP)
+	./$(HEAP_INTEGRITY_APP)
+	./$(BLOCK_INDEX_APP)
+	./$(BLOCK_INDEX_LIFECYCLE_APP)
+	./$(INDEXED_LOOKUP_APP)
+	./$(PROTECTION_FAILURES_APP)
 
 benchmark: $(BENCHMARK_APP)
 	./$(BENCHMARK_APP)
@@ -69,3 +80,23 @@ $(BUILD_DIR) $(OBJ_DIR) $(DEP_DIR) $(LIB_DIR):
 
 clean:
 	rm -rf $(BUILD_DIR)
+$(HEAP_INTEGRITY_APP): verification/heap_integrity.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/heap_integrity.c $(CORE_SRCS)
+
+$(BLOCK_INDEX_APP): verification/block_index.c $(SRC_DIR)/blockIndex.c $(wildcard $(SRC_DIR)/*.h) | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/block_index.c $(SRC_DIR)/blockIndex.c
+
+$(BLOCK_INDEX_LIFECYCLE_APP): verification/block_index_lifecycle.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/block_index_lifecycle.c $(CORE_SRCS)
+
+performance: $(PERFORMANCE_APP)
+	./$(PERFORMANCE_APP)
+
+$(INDEXED_LOOKUP_APP): verification/indexed_lookup.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/indexed_lookup.c $(CORE_SRCS)
+
+$(PROTECTION_FAILURES_APP): verification/protection_failures.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/protection_failures.c $(CORE_SRCS)
+
+$(PERFORMANCE_APP): verification/performance_benchmark.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/performance_benchmark.c $(CORE_SRCS)

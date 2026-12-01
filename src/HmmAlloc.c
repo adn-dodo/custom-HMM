@@ -38,6 +38,7 @@ static void splitBlock(block *current, size_t size)
 
     setBlockSize(current, size);
 
+    trackPhysicalBlock(remaining);
     insertFreeBlockAtFront(remaining);
 }
 
@@ -100,7 +101,7 @@ void *hmmReAlloc(void *ptr, size_t reqSize)
         return NULL;
     }
 
-    block *current = payloadToBlock(ptr);
+    block *current = requireAllocatedBlock(ptr);
     if (getBlockSize(current) >= reqSize) {
         return ptr;
     }
@@ -121,6 +122,6 @@ size_t hmmSize(void *ptr)
         return 0;
     }
 
-    block *current = payloadToBlock(ptr);
+    block *current = requireAllocatedBlock(ptr);
     return getBlockSize(current);
 }

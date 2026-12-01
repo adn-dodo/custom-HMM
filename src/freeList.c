@@ -1,18 +1,92 @@
 #include "hmmInternal.h"
 
-void insertFreeBlockAtFront(block *newBlock)
+#include <stdint.h>
+
+static _Noreturn void reportFreeListCorruption(void)
 {
-    if (newBlock == NULL) {
-        return;
+    static const char message[] = "HMM: free-list corruption detected\n";
+
+    reportHeapError(message, sizeof(message) - 1);
+}
+
+static FreeLinks *requireFreeLinks(block *current)
+{
+    if (current == NULL) {
+        reportFreeListCorruption();
     }
 
-    FreeLinks *links = getFreeLinks(newBlock);
+    uintptr_t address = (uintptr_t)current;
+
+    if (address > UINTPTR_MAX - HEADER_SIZE) {
+        reportFreeListCorruption();
+    }
+
+    void *payload = (void *)(address + HEADER_SIZE);
+
+    block *validated = findIndexedBlockByPayload(payload);
+
+    if (validated == NULL || validated != current || !isBlockFree(validated)) {
+        reportFreeListCorruption();
+    }
+
+    return getFreeLinks(validated);
+}
+
+static FreeLinks *validateLinkedBlock(block *current)
+{
+    FreeLinks *links = requireFreeLinks(current);
+
+    block *previous = links->previousFree;
+    block *next = links->nextFree;
+
+    if (previous == current || next == current) {
+        reportFreeListCorruption();
+    }
+
+    if ((previous == NULL) != (current == heapState.freeListHead)) {
+        reportFreeListCorruption();
+    }
+
+    if (previous != NULL) {
+        FreeLinks *previousLinks = requireFreeLinks(previous);
+
+        if (previousLinks->nextFree != current) {
+            reportFreeListCorruption();
+        }
+    }
+
+    if (next != NULL) {
+        FreeLinks *nextLinks = requireFreeLinks(next);
+
+        if (nextLinks->previousFree != current) {
+            reportFreeListCorruption();
+        }
+    }
+
+    return links;
+}
+
+void insertFreeBlockAtFront(block *newBlock)
+{
+    FreeLinks *links = requireFreeLinks(newBlock);
+
+    block *head = heapState.freeListHead;
+
+    if (newBlock == head) {
+        reportFreeListCorruption();
+    }
+
+    FreeLinks *headLinks = NULL;
+
+    if (head != NULL) {
+        headLinks = validateLinkedBlock(head);
+    }
 
     links->previousFree = NULL;
-    links->nextFree = heapState.freeListHead;
+    links->nextFree = head;
 
-    if (heapState.freeListHead != NULL) {
-        getFreeLinks(heapState.freeListHead)->previousFree = newBlock;
+    if (headLinks != NULL) {
+        headLinks->previousFree = newBlock;
     }
 
     heapState.freeListHead = newBlock;
@@ -20,11 +94,7 @@ void insertFreeBlockAtFront(block *newBlock)
 
 void removeFreeBlock(block *target)
 {
-    if (target == NULL) {
-        return;
-    }
-
-    FreeLinks *links = getFreeLinks(target);
+    FreeLinks *links = validateLinkedBlock(target);
 
     block *previous = links->previousFree;
     block *next = links->nextFree;
@@ -46,13 +116,21 @@ void removeFreeBlock(block *target)
 block *findFirstFit(size_t size)
 {
     block *current = heapState.freeListHead;
+    block *previous = NULL;
 
     while (current != NULL) {
+        FreeLinks *links = validateLinkedBlock(current);
+
+        if (links->previousFree != previous) {
+            reportFreeListCorruption();
+        }
+
         if (getBlockSize(current) >= size) {
             return current;
         }
 
-        current = getFreeLinks(current)->nextFree;
+        previous = current;
+        current = links->nextFree;
     }
 
     return NULL;
