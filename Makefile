@@ -27,6 +27,8 @@ PROTECTION_FAILURES_APP := $(BUILD_DIR)/protection_failures
 ALLOCATION_STATE_APP := $(BUILD_DIR)/allocation_state
 ALLOCATION_GUARD_APP := $(BUILD_DIR)/allocation_guard
 FREE_POISON_APP := $(BUILD_DIR)/free_poison
+THREAD_TEST_APP := $(BUILD_DIR)/thread_safety
+THREAD_DEBUG_APP := $(BUILD_DIR)/thread_safety_debug
 PERFORMANCE_APP := $(BUILD_DIR)/performance_benchmark
 BENCHMARK_APP := $(BUILD_DIR)/memory_benchmark
 
@@ -45,11 +47,11 @@ $(LIB): $(OBJS) | $(LIB_DIR)
 shared_lib: $(SHARED_LIB)
 
 $(SHARED_LIB): $(OBJS) | $(LIB_DIR)
-	$(CC) -shared -o $@ $^
+	$(CC) -pthread -shared -o $@ $^
 
 test: $(TEST_APP)
 
-verify: $(VERIFY_APP) $(COMPACT_TEST_APP) $(HEAP_INTEGRITY_APP) $(BLOCK_INDEX_APP) $(BLOCK_INDEX_LIFECYCLE_APP) $(INDEXED_LOOKUP_APP) $(PROTECTION_FAILURES_APP) $(ALLOCATION_STATE_APP) $(ALLOCATION_GUARD_APP) $(FREE_POISON_APP)
+verify: $(VERIFY_APP) $(COMPACT_TEST_APP) $(HEAP_INTEGRITY_APP) $(BLOCK_INDEX_APP) $(BLOCK_INDEX_LIFECYCLE_APP) $(INDEXED_LOOKUP_APP) $(PROTECTION_FAILURES_APP) $(ALLOCATION_STATE_APP) $(ALLOCATION_GUARD_APP) $(FREE_POISON_APP) $(THREAD_TEST_APP) $(THREAD_DEBUG_APP)
 	./$(VERIFY_APP)
 	./$(COMPACT_TEST_APP)
 	./$(HEAP_INTEGRITY_APP)
@@ -60,24 +62,26 @@ verify: $(VERIFY_APP) $(COMPACT_TEST_APP) $(HEAP_INTEGRITY_APP) $(BLOCK_INDEX_AP
 	./$(ALLOCATION_STATE_APP)
 	./$(ALLOCATION_GUARD_APP)
 	./$(FREE_POISON_APP)
+	timeout 60s ./$(THREAD_TEST_APP)
+	timeout 60s ./$(THREAD_DEBUG_APP)
 
 benchmark: $(BENCHMARK_APP)
 	./$(BENCHMARK_APP)
 
 $(COMPACT_TEST_APP): verification/compact_metadata.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -O0 -UNDEBUG -o $@ verification/compact_metadata.c $(CORE_SRCS)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -std=c11 -O0 -UNDEBUG -o $@ verification/compact_metadata.c $(CORE_SRCS)
 
 $(BENCHMARK_APP): verification/memory_benchmark.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/memory_benchmark.c $(CORE_SRCS)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/memory_benchmark.c $(CORE_SRCS)
 
 $(VERIFY_APP): verification/break_patterns.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -O0 -o $@ verification/break_patterns.c $(CORE_SRCS)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -std=c11 -O0 -o $@ verification/break_patterns.c $(CORE_SRCS)
 
 $(TEST_APP): $(OBJS) $(wildcard $(TEST_DIR)/*.c) | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ $(wildcard $(TEST_DIR)/*.c) $(OBJS)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -o $@ $(wildcard $(TEST_DIR)/*.c) $(OBJS)
 
 $(OBJ_DIR)/%.o: $(SRC_DIR)/%.c | $(OBJ_DIR) $(DEP_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -MF $(DEP_DIR)/$*.d -c $< -o $@
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -MMD -MP -MF $(DEP_DIR)/$*.d -c $< -o $@
 
 $(BUILD_DIR) $(OBJ_DIR) $(DEP_DIR) $(LIB_DIR):
 	mkdir -p $@
@@ -87,34 +91,34 @@ $(BUILD_DIR) $(OBJ_DIR) $(DEP_DIR) $(LIB_DIR):
 clean:
 	rm -rf $(BUILD_DIR)
 $(HEAP_INTEGRITY_APP): verification/heap_integrity.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/heap_integrity.c $(CORE_SRCS)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/heap_integrity.c $(CORE_SRCS)
 
 $(BLOCK_INDEX_APP): verification/block_index.c $(SRC_DIR)/blockIndex.c $(wildcard $(SRC_DIR)/*.h) | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/block_index.c $(SRC_DIR)/blockIndex.c
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/block_index.c $(SRC_DIR)/blockIndex.c
 
 $(BLOCK_INDEX_LIFECYCLE_APP): verification/block_index_lifecycle.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/block_index_lifecycle.c $(CORE_SRCS)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/block_index_lifecycle.c $(CORE_SRCS)
 
 performance: $(PERFORMANCE_APP)
 	./$(PERFORMANCE_APP)
 
 $(INDEXED_LOOKUP_APP): verification/indexed_lookup.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/indexed_lookup.c $(CORE_SRCS)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/indexed_lookup.c $(CORE_SRCS)
 
 $(PROTECTION_FAILURES_APP): verification/protection_failures.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/protection_failures.c $(CORE_SRCS)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/protection_failures.c $(CORE_SRCS)
 
 $(PERFORMANCE_APP): verification/performance_benchmark.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/performance_benchmark.c $(CORE_SRCS)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/performance_benchmark.c $(CORE_SRCS)
 
 $(ALLOCATION_STATE_APP): verification/allocation_state.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/allocation_state.c $(CORE_SRCS)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/allocation_state.c $(CORE_SRCS)
 
 $(ALLOCATION_GUARD_APP): verification/allocation_guard.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -DHMM_ENABLE_CANARIES=1 -o $@ verification/allocation_guard.c $(CORE_SRCS)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -DHMM_ENABLE_CANARIES=1 -o $@ verification/allocation_guard.c $(CORE_SRCS)
 
 $(FREE_POISON_APP): verification/free_poison.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -DHMM_ENABLE_CANARIES=1 -DHMM_ENABLE_POISON=1 -o $@ verification/free_poison.c $(CORE_SRCS)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -DHMM_ENABLE_CANARIES=1 -DHMM_ENABLE_POISON=1 -o $@ verification/free_poison.c $(CORE_SRCS)
 
 # Independent allocator build profiles.
 .PHONY: release debug
@@ -124,3 +128,9 @@ release:
 
 debug:
 	$(MAKE) BUILD_DIR=build/debug CPPFLAGS="$(CPPFLAGS) -DHMM_ENABLE_CANARIES=1 -DHMM_ENABLE_POISON=1" CFLAGS="$(CFLAGS) -O0 -g3" static_lib shared_lib
+
+$(THREAD_TEST_APP): verification/thread_safety.c $(SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -Isrc -std=c11 -O2 -Werror -UNDEBUG -fno-builtin -o $@ verification/thread_safety.c $(SRCS)
+
+$(THREAD_DEBUG_APP): verification/thread_safety.c $(SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -Isrc -std=c11 -O0 -Werror -UNDEBUG -fno-builtin -DHMM_ENABLE_CANARIES=1 -DHMM_ENABLE_POISON=1 -o $@ verification/thread_safety.c $(SRCS)

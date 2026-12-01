@@ -1,5 +1,5 @@
 /*
-    File : HmmFree.c
+    File : freeUnlocked.c
     Desc : Heap Memory Manager free function
 */
 
@@ -21,7 +21,7 @@ static void mergePhysicalBlocks(block *left, block *right)
     }
 }
 
-void HmmFree(void *ptr)
+void freeUnlocked(void *ptr)
 {
     if (ptr == NULL) {
         return;

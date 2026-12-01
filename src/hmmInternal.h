@@ -119,6 +119,13 @@ HMM_INTERNAL block *requireAllocatedBlock(const void *payload);
 HMM_INTERNAL block *findIndexedBlockByPayload(const void *payload);
 HMM_INTERNAL bool validateHeap(void);
 
+/* Internal operations require exclusive heap access. */
+HMM_INTERNAL void *allocUnlocked(size_t size);
+HMM_INTERNAL void freeUnlocked(void *ptr);
+HMM_INTERNAL void *callocUnlocked(size_t nmemb, size_t size);
+HMM_INTERNAL void *reallocUnlocked(void *ptr, size_t size);
+HMM_INTERNAL size_t sizeUnlocked(void *ptr);
+
 #ifndef HMM_ENABLE_POISON
 #define HMM_ENABLE_POISON 0
 #endif

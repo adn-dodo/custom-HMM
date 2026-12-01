@@ -1,5 +1,5 @@
 /*
-    File : HmmAlloc.c
+    File : allocUnlocked.c
     Desc : Heap Memory Manager allocation functions
 */
 
@@ -42,7 +42,7 @@ static void splitBlock(block *current, size_t size)
     insertFreeBlockAtFront(remaining);
 }
 
-void *HmmAlloc(size_t size)
+void *allocUnlocked(size_t size)
 {
     if (size == 0) {
         return NULL;
@@ -76,14 +76,14 @@ void *HmmAlloc(size_t size)
     return blockToPayload(current);
 }
 
-void *hmmCalloc(size_t nmemb, size_t size)
+void *callocUnlocked(size_t nmemb, size_t size)
 {
     if (size != 0 && nmemb > SIZE_MAX / size) {
         return NULL;
     }
 
     size_t total = nmemb * size;
-    void *ptr = HmmAlloc(total);
+    void *ptr = allocUnlocked(total);
     if (ptr == NULL) {
         return NULL;
     }
@@ -92,14 +92,14 @@ void *hmmCalloc(size_t nmemb, size_t size)
     return ptr;
 }
 
-void *hmmReAlloc(void *ptr, size_t reqSize)
+void *reallocUnlocked(void *ptr, size_t reqSize)
 {
     if (ptr == NULL) {
-        return HmmAlloc(reqSize);
+        return allocUnlocked(reqSize);
     }
 
     if (reqSize == 0) {
-        HmmFree(ptr);
+        freeUnlocked(ptr);
         return NULL;
     }
 
@@ -111,17 +111,17 @@ void *hmmReAlloc(void *ptr, size_t reqSize)
         return ptr;
     }
 
-    void *newPtr = HmmAlloc(reqSize);
+    void *newPtr = allocUnlocked(reqSize);
     if (newPtr == NULL) {
         return NULL;
     }
 
     memcpy(newPtr, ptr, oldSize);
-    HmmFree(ptr);
+    freeUnlocked(ptr);
     return newPtr;
 }
 
-size_t hmmSize(void *ptr)
+size_t sizeUnlocked(void *ptr)
 {
     if (ptr == NULL) {
         return 0;
