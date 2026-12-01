@@ -18,11 +18,13 @@ LIB := $(LIB_DIR)/libhmm.a
 SHARED_LIB := $(LIB_DIR)/libhmm.so
 TEST_APP := $(BUILD_DIR)/hmm_test
 VERIFY_APP := $(BUILD_DIR)/break_patterns
+COMPACT_TEST_APP := $(BUILD_DIR)/compact_metadata
+BENCHMARK_APP := $(BUILD_DIR)/memory_benchmark
 
 CPPFLAGS := -I$(INC_DIR)
 CFLAGS := -Wall -Wextra -g -fPIC
 
-.PHONY: all static_lib shared_lib test verify clean
+.PHONY: all static_lib shared_lib test verify benchmark clean
 
 all: static_lib test
 
@@ -38,8 +40,18 @@ $(SHARED_LIB): $(OBJS) | $(LIB_DIR)
 
 test: $(TEST_APP)
 
-verify: $(VERIFY_APP)
+verify: $(VERIFY_APP) $(COMPACT_TEST_APP)
 	./$(VERIFY_APP)
+	./$(COMPACT_TEST_APP)
+
+benchmark: $(BENCHMARK_APP)
+	./$(BENCHMARK_APP)
+
+$(COMPACT_TEST_APP): verification/compact_metadata.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -O0 -UNDEBUG -o $@ verification/compact_metadata.c $(CORE_SRCS)
+
+$(BENCHMARK_APP): verification/memory_benchmark.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/memory_benchmark.c $(CORE_SRCS)
 
 $(VERIFY_APP): verification/break_patterns.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -O0 -o $@ verification/break_patterns.c $(CORE_SRCS)

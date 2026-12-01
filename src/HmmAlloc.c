@@ -19,19 +19,16 @@ static size_t alignSize(size_t size)
 
 static void splitBlock(block *current, size_t size)
 {
-    if (current->size - size < HEADER_SIZE + ALIGNMENT) {
+    if (getBlockSize(current) - size < HEADER_SIZE + MIN_PAYLOAD_SIZE) {
         return;
     }
 
     block *next = getNextPhysicalBlock(current);
     block *remaining = (block *)(blockToPayload(current) + size);
 
-    remaining->size = current->size - size - HEADER_SIZE;
-    remaining->isFree = true;
+    initializeBlockSizeAndFlags(remaining, getBlockSize(current) - size - HEADER_SIZE);
 
     remaining->previousPhysical = current;
-    remaining->previousFree = NULL;
-    remaining->nextFree = NULL;
 
     if (next != NULL) {
         next->previousPhysical = remaining;
@@ -39,7 +36,7 @@ static void splitBlock(block *current, size_t size)
         heapState.lastPhysicalBlock = remaining;
     }
 
-    current->size = size;
+    setBlockSize(current, size);
 
     insertFreeBlockAtFront(remaining);
 }
@@ -55,6 +52,10 @@ void *HmmAlloc(size_t size)
         return NULL;
     }
 
+    if (alignedSize < MIN_PAYLOAD_SIZE) {
+        alignedSize = MIN_PAYLOAD_SIZE;
+    }
+
     block *current = findFirstFit(alignedSize);
 
     if (current == NULL) {
@@ -67,7 +68,7 @@ void *HmmAlloc(size_t size)
 
     removeFreeBlock(current);
     splitBlock(current, alignedSize);
-    current->isFree = false;
+    markBlockAllocated(current);
 
     return blockToPayload(current);
 }
@@ -100,7 +101,7 @@ void *hmmReAlloc(void *ptr, size_t reqSize)
     }
 
     block *current = payloadToBlock(ptr);
-    if (current->size >= reqSize) {
+    if (getBlockSize(current) >= reqSize) {
         return ptr;
     }
 
@@ -109,7 +110,7 @@ void *hmmReAlloc(void *ptr, size_t reqSize)
         return NULL;
     }
 
-    memcpy(newPtr, ptr, current->size);
+    memcpy(newPtr, ptr, getBlockSize(current));
     HmmFree(ptr);
     return newPtr;
 }
@@ -121,5 +122,5 @@ size_t hmmSize(void *ptr)
     }
 
     block *current = payloadToBlock(ptr);
-    return current->size;
+    return getBlockSize(current);
 }

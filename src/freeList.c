@@ -5,11 +5,16 @@ void insertFreeBlockAtFront(block *newBlock)
     if (newBlock == NULL) {
         return;
     }
-    newBlock->previousFree = NULL;
-    newBlock->nextFree = heapState.freeListHead;
+
+    FreeLinks *links = getFreeLinks(newBlock);
+
+    links->previousFree = NULL;
+    links->nextFree = heapState.freeListHead;
+
     if (heapState.freeListHead != NULL) {
-        heapState.freeListHead->previousFree = newBlock;
+        getFreeLinks(heapState.freeListHead)->previousFree = newBlock;
     }
+
     heapState.freeListHead = newBlock;
 }
 
@@ -19,18 +24,23 @@ void removeFreeBlock(block *target)
         return;
     }
 
-    if (target->previousFree != NULL) {
-        target->previousFree->nextFree = target->nextFree;
+    FreeLinks *links = getFreeLinks(target);
+
+    block *previous = links->previousFree;
+    block *next = links->nextFree;
+
+    if (previous != NULL) {
+        getFreeLinks(previous)->nextFree = next;
     } else {
-        heapState.freeListHead = target->nextFree;
+        heapState.freeListHead = next;
     }
 
-    if (target->nextFree != NULL) {
-        target->nextFree->previousFree = target->previousFree;
+    if (next != NULL) {
+        getFreeLinks(next)->previousFree = previous;
     }
 
-    target->previousFree = NULL;
-    target->nextFree = NULL;
+    links->previousFree = NULL;
+    links->nextFree = NULL;
 }
 
 block *findFirstFit(size_t size)
@@ -38,11 +48,11 @@ block *findFirstFit(size_t size)
     block *current = heapState.freeListHead;
 
     while (current != NULL) {
-        if (current->size >= size) {
+        if (getBlockSize(current) >= size) {
             return current;
         }
 
-        current = current->nextFree;
+        current = getFreeLinks(current)->nextFree;
     }
 
     return NULL;

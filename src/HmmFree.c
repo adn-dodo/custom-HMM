@@ -8,7 +8,7 @@
 
 static void mergePhysicalBlocks(block *left, block *right)
 {
-    left->size += HEADER_SIZE + right->size;
+    setBlockSize(left, getBlockSize(left) + (HEADER_SIZE + getBlockSize(right)));
 
     block *after = getNextPhysicalBlock(left);
 
@@ -27,22 +27,22 @@ void HmmFree(void *ptr)
 
     block *current = payloadToBlock(ptr);
 
-    if (current->isFree) {
+    if (isBlockFree(current)) {
         return;
     }
 
-    current->isFree = true;
+    markBlockFree(current);
 
     block *next = getNextPhysicalBlock(current);
 
-    if (next != NULL && next->isFree) {
+    if (next != NULL && isBlockFree(next)) {
         removeFreeBlock(next);
         mergePhysicalBlocks(current, next);
     }
 
     block *previous = current->previousPhysical;
 
-    if (previous != NULL && previous->isFree) {
+    if (previous != NULL && isBlockFree(previous)) {
         removeFreeBlock(previous);
         mergePhysicalBlocks(previous, current);
         current = previous;

@@ -52,12 +52,12 @@ block *growHeap(size_t size)
 {
     size_t required;
 
-    if (heapState.lastPhysicalBlock != NULL && heapState.lastPhysicalBlock->isFree) {
-        if (heapState.lastPhysicalBlock->size >= size) {
+    if (heapState.lastPhysicalBlock != NULL && isBlockFree(heapState.lastPhysicalBlock)) {
+        if (getBlockSize(heapState.lastPhysicalBlock) >= size) {
             return heapState.lastPhysicalBlock;
         }
 
-        required = size - heapState.lastPhysicalBlock->size;
+        required = size - getBlockSize(heapState.lastPhysicalBlock);
     } else {
         if (size > (size_t)INTPTR_MAX - HEADER_SIZE) {
             return NULL;
@@ -81,17 +81,15 @@ block *growHeap(size_t size)
         return NULL;
     }
 
-    if (heapState.lastPhysicalBlock != NULL && heapState.lastPhysicalBlock->isFree) {
-        heapState.lastPhysicalBlock->size += growthSize;
+    if (heapState.lastPhysicalBlock != NULL && isBlockFree(heapState.lastPhysicalBlock)) {
+        setBlockSize(heapState.lastPhysicalBlock,
+                     getBlockSize(heapState.lastPhysicalBlock) + (growthSize));
         return heapState.lastPhysicalBlock;
     }
 
     block *newBlock = (block *)start;
-    newBlock->size = growthSize - HEADER_SIZE;
-    newBlock->isFree = true;
+    initializeBlockSizeAndFlags(newBlock, growthSize - HEADER_SIZE);
     newBlock->previousPhysical = heapState.lastPhysicalBlock;
-    newBlock->previousFree = NULL;
-    newBlock->nextFree = NULL;
 
     heapState.lastPhysicalBlock = newBlock;
     insertFreeBlockAtFront(newBlock);
@@ -100,7 +98,7 @@ block *growHeap(size_t size)
 
 void trimHeap(void)
 {
-    if (heapState.lastPhysicalBlock == NULL || !heapState.lastPhysicalBlock->isFree) {
+    if (heapState.lastPhysicalBlock == NULL || !isBlockFree(heapState.lastPhysicalBlock)) {
         return;
     }
 
@@ -130,7 +128,7 @@ void trimHeap(void)
         return;
     }
     // Release complete chunks, retaining a valid trailing free block if needed.
-    size_t total = HEADER_SIZE + heapState.lastPhysicalBlock->size;
+    size_t total = HEADER_SIZE + getBlockSize(heapState.lastPhysicalBlock);
     if (total < TRIM_THRESHOLD) {
         return;
     }
@@ -138,7 +136,7 @@ void trimHeap(void)
     size_t released = (total / HEAP_CHUNK_SIZE) * HEAP_CHUNK_SIZE;
     size_t remaining = total - released;
 
-    if (remaining > 0 && remaining < HEADER_SIZE + ALIGNMENT) {
+    if (remaining > 0 && remaining < HEADER_SIZE + MIN_PAYLOAD_SIZE) {
         released -= HEAP_CHUNK_SIZE;
         remaining += HEAP_CHUNK_SIZE;
     }
@@ -164,7 +162,7 @@ void trimHeap(void)
     if (remaining == 0) {
         heapState.lastPhysicalBlock = previous;
     } else {
-        heapState.lastPhysicalBlock->size = remaining - HEADER_SIZE;
+        setBlockSize(heapState.lastPhysicalBlock, remaining - HEADER_SIZE);
     }
 
     heapState.programBreak -= released;
