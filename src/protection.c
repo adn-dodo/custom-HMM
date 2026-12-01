@@ -195,9 +195,20 @@ bool validateHeap(void)
             return false;
         }
 
+        bool indexedAllocated;
+
+        if (!getBlockIndexAllocationState(offset, &indexedAllocated) ||
+            indexedAllocated != !isBlockFree(current)) {
+            return false;
+        }
+
         physicalBlockCount++;
 
         bool currentIsFree = isBlockFree(current);
+
+        if (!currentIsFree && !hasValidAllocationGuard(current)) {
+            return false;
+        }
 
         if (currentIsFree) {
             if (previousWasFree) {
@@ -237,6 +248,10 @@ bool validateHeap(void)
         block *validated = findPhysicalBlockByPayload((void *)(blockAddress + HEADER_SIZE));
 
         if (validated == NULL || validated != current || !isBlockFree(validated)) {
+            return false;
+        }
+
+        if (!hasValidFreePoison(validated)) {
             return false;
         }
 
@@ -299,7 +314,8 @@ void trackPhysicalBlock(block *current)
 {
     size_t offset;
 
-    if (!getBlockOffset(current, &offset) || !registerBlockOffset(offset)) {
+    if (!getBlockOffset(current, &offset) || !registerBlockOffset(offset) ||
+        !setBlockIndexAllocated(offset, !isBlockFree(current))) {
         reportBlockIndexError();
     }
 }
@@ -320,6 +336,13 @@ static block *findIndexedHeader(uintptr_t address, uintptr_t end)
 
     if (!getBlockOffset(current, &offset) || !isRegisteredBlockOffset(offset) ||
         !hasValidBlockLayout(address, end)) {
+        return NULL;
+    }
+
+    bool indexedAllocated;
+
+    if (!getBlockIndexAllocationState(offset, &indexedAllocated) ||
+        indexedAllocated != !isBlockFree(current)) {
         return NULL;
     }
 
@@ -407,4 +430,16 @@ block *findIndexedBlockByPayload(const void *payload)
     }
 
     return current;
+}
+
+void updateBlockAllocationState(block *current, bool allocated)
+{
+    size_t offset;
+    bool indexedAllocated;
+
+    if (!getBlockOffset(current, &offset) ||
+        !getBlockIndexAllocationState(offset, &indexedAllocated) ||
+        indexedAllocated != !isBlockFree(current) || !setBlockIndexAllocated(offset, allocated)) {
+        reportBlockIndexError();
+    }
 }

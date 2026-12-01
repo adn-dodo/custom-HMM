@@ -8,6 +8,9 @@
 #include <sys/mman.h>
 
 #define INDEX_INITIAL_BYTES 4096
+#define INDEX_SLOTS_PER_BYTE (CHAR_BIT / 2)
+
+_Static_assert(CHAR_BIT == 8, "Block index requires 8-bit bytes");
 
 static unsigned char *blockIndex = NULL;
 static size_t indexCapacity = 0;
@@ -21,9 +24,9 @@ bool reserveBlockIndex(size_t heapBytes)
         slots++;
     }
 
-    size_t requiredBytes = slots / CHAR_BIT;
+    size_t requiredBytes = slots / INDEX_SLOTS_PER_BYTE;
 
-    if (slots % CHAR_BIT != 0) {
+    if (slots % INDEX_SLOTS_PER_BYTE != 0) {
         requiredBytes++;
     }
 
@@ -78,13 +81,13 @@ static bool getIndexLocation(size_t offset, size_t *byteIndex, unsigned char *ma
 
     size_t slot = offset / ALIGNMENT;
 
-    *byteIndex = slot / CHAR_BIT;
+    *byteIndex = slot / INDEX_SLOTS_PER_BYTE;
 
     if (*byteIndex >= indexCapacity) {
         return false;
     }
 
-    *mask = (unsigned char)(1u << (slot % CHAR_BIT));
+    *mask = (unsigned char)(1u << (2 * (slot % INDEX_SLOTS_PER_BYTE)));
 
     return true;
 }
@@ -110,7 +113,7 @@ bool registerBlockOffset(size_t offset)
         return false;
     }
 
-    if (blockIndex[byteIndex] & mask) {
+    if (blockIndex[byteIndex] & (mask | (mask << 1))) {
         return false;
     }
 
@@ -133,7 +136,7 @@ bool unregisterBlockOffset(size_t offset)
         return false;
     }
 
-    blockIndex[byteIndex] &= (unsigned char)~mask;
+    blockIndex[byteIndex] &= (unsigned char)~(mask | (mask << 1));
     registeredBlockCount--;
 
     return true;
@@ -164,4 +167,39 @@ bool releaseBlockIndex(void)
 size_t getBlockIndexCount(void)
 {
     return registeredBlockCount;
+}
+
+bool setBlockIndexAllocated(size_t offset, bool allocated)
+{
+    size_t byteIndex;
+    unsigned char mask;
+
+    if (!getIndexLocation(offset, &byteIndex, &mask) || !(blockIndex[byteIndex] & mask)) {
+        return false;
+    }
+
+    unsigned char allocationMask = (unsigned char)(mask << 1);
+
+    if (allocated) {
+        blockIndex[byteIndex] |= allocationMask;
+    } else {
+        blockIndex[byteIndex] &= (unsigned char)~allocationMask;
+    }
+
+    return true;
+}
+
+bool getBlockIndexAllocationState(size_t offset, bool *allocated)
+{
+    size_t byteIndex;
+    unsigned char mask;
+
+    if (allocated == NULL || !getIndexLocation(offset, &byteIndex, &mask) ||
+        !(blockIndex[byteIndex] & mask)) {
+        return false;
+    }
+
+    *allocated = (blockIndex[byteIndex] & (mask << 1)) != 0;
+
+    return true;
 }

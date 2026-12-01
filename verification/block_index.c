@@ -42,6 +42,18 @@ int main(void)
     assert(!isRegisteredBlockOffset(2 * ALIGNMENT));
     assert(!unregisterBlockOffset(2 * ALIGNMENT));
 
+    bool allocated;
+
+    assert(getBlockIndexAllocationState(0, &allocated));
+    assert(!allocated);
+
+    assert(setBlockIndexAllocated(0, true));
+    assert(getBlockIndexAllocationState(0, &allocated));
+    assert(allocated);
+
+    assert(!setBlockIndexAllocated(ALIGNMENT, true));
+    assert(!getBlockIndexAllocationState(ALIGNMENT, &allocated));
+
     /* Expansion must preserve existing bits. */
     assert(reserveBlockIndex(2 * MIB));
 
@@ -50,6 +62,9 @@ int main(void)
     assert(isRegisteredBlockOffset(0));
     assert(isRegisteredBlockOffset(4 * ALIGNMENT));
     assert(!isRegisteredBlockOffset(2 * ALIGNMENT));
+
+    assert(getBlockIndexAllocationState(0, &allocated));
+    assert(allocated);
 
     assert(registerBlockOffset(MIB));
     assert(isRegisteredBlockOffset(MIB));

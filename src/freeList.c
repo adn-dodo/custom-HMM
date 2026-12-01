@@ -89,12 +89,16 @@ void insertFreeBlockAtFront(block *newBlock)
         headLinks->previousFree = newBlock;
     }
 
+    poisonFreePayloadFrom(newBlock, sizeof(FreeLinks));
+
     heapState.freeListHead = newBlock;
 }
 
 void removeFreeBlock(block *target)
 {
     FreeLinks *links = validateLinkedBlock(target);
+
+    checkFreePayload(target);
 
     block *previous = links->previousFree;
     block *next = links->nextFree;

@@ -66,13 +66,17 @@ static inline bool isBlockFree(const block *current)
     return (current->sizeAndFlags & BLOCK_FREE_FLAG) != 0;
 }
 
+HMM_INTERNAL void updateBlockAllocationState(block *current, bool allocated);
+
 static inline void markBlockFree(block *current)
 {
+    updateBlockAllocationState(current, false);
     current->sizeAndFlags |= BLOCK_FREE_FLAG;
 }
 
 static inline void markBlockAllocated(block *current)
 {
+    updateBlockAllocationState(current, true);
     current->sizeAndFlags &= ~BLOCK_FREE_FLAG;
 }
 
@@ -115,8 +119,28 @@ HMM_INTERNAL block *requireAllocatedBlock(const void *payload);
 HMM_INTERNAL block *findIndexedBlockByPayload(const void *payload);
 HMM_INTERNAL bool validateHeap(void);
 
+#ifndef HMM_ENABLE_POISON
+#define HMM_ENABLE_POISON 0
+#endif
+
+HMM_INTERNAL void poisonFreePayloadFrom(block *current, size_t offset);
+HMM_INTERNAL bool hasValidFreePoison(block *current);
+HMM_INTERNAL void checkFreePayload(block *current);
+
+#ifndef HMM_ENABLE_CANARIES
+#define HMM_ENABLE_CANARIES 0
+#endif
+
+HMM_INTERNAL size_t getGuardedAllocationSize(size_t requested);
+HMM_INTERNAL size_t getUserCapacity(const block *current);
+HMM_INTERNAL size_t getCheckedUserSize(block *current);
+HMM_INTERNAL bool hasValidAllocationGuard(block *current);
+HMM_INTERNAL void writeAllocationGuard(block *current, size_t requested);
+
 HMM_INTERNAL bool reserveBlockIndex(size_t heapBytes);
 HMM_INTERNAL bool registerBlockOffset(size_t offset);
+HMM_INTERNAL bool setBlockIndexAllocated(size_t offset, bool allocated);
+HMM_INTERNAL bool getBlockIndexAllocationState(size_t offset, bool *allocated);
 HMM_INTERNAL bool unregisterBlockOffset(size_t offset);
 HMM_INTERNAL bool isRegisteredBlockOffset(size_t offset);
 HMM_INTERNAL size_t getBlockIndexCapacity(void);

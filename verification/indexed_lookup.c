@@ -148,7 +148,7 @@ static void testMetadataCorruption(void)
     /* The independent traversal still finds the block. */
     assert(findPhysicalBlockByPayload(middle) == middleBlock);
 
-    assert(registerBlockOffset(offset));
+    trackPhysicalBlock(middleBlock);
 
     compareLookups(middle);
     assert(validateHeap());

@@ -48,7 +48,8 @@ void *HmmAlloc(size_t size)
         return NULL;
     }
 
-    size_t alignedSize = alignSize(size);
+    size_t requiredSize = getGuardedAllocationSize(size);
+    size_t alignedSize = alignSize(requiredSize);
     if (alignedSize == 0) {
         return NULL;
     }
@@ -70,6 +71,7 @@ void *HmmAlloc(size_t size)
     removeFreeBlock(current);
     splitBlock(current, alignedSize);
     markBlockAllocated(current);
+    writeAllocationGuard(current, size);
 
     return blockToPayload(current);
 }
@@ -102,7 +104,10 @@ void *hmmReAlloc(void *ptr, size_t reqSize)
     }
 
     block *current = requireAllocatedBlock(ptr);
-    if (getBlockSize(current) >= reqSize) {
+    size_t oldSize = getCheckedUserSize(current);
+
+    if (getUserCapacity(current) >= reqSize) {
+        writeAllocationGuard(current, reqSize);
         return ptr;
     }
 
@@ -111,7 +116,7 @@ void *hmmReAlloc(void *ptr, size_t reqSize)
         return NULL;
     }
 
-    memcpy(newPtr, ptr, getBlockSize(current));
+    memcpy(newPtr, ptr, oldSize);
     HmmFree(ptr);
     return newPtr;
 }
@@ -123,5 +128,5 @@ size_t hmmSize(void *ptr)
     }
 
     block *current = requireAllocatedBlock(ptr);
-    return getBlockSize(current);
+    return getCheckedUserSize(current);
 }

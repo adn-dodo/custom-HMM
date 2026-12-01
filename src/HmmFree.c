@@ -28,6 +28,7 @@ void HmmFree(void *ptr)
     }
 
     block *current = requireAllocatedBlock(ptr);
+    (void)getCheckedUserSize(current);
 
     markBlockFree(current);
 

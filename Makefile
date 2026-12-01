@@ -24,6 +24,9 @@ BLOCK_INDEX_APP := $(BUILD_DIR)/block_index
 BLOCK_INDEX_LIFECYCLE_APP := $(BUILD_DIR)/block_index_lifecycle
 INDEXED_LOOKUP_APP := $(BUILD_DIR)/indexed_lookup
 PROTECTION_FAILURES_APP := $(BUILD_DIR)/protection_failures
+ALLOCATION_STATE_APP := $(BUILD_DIR)/allocation_state
+ALLOCATION_GUARD_APP := $(BUILD_DIR)/allocation_guard
+FREE_POISON_APP := $(BUILD_DIR)/free_poison
 PERFORMANCE_APP := $(BUILD_DIR)/performance_benchmark
 BENCHMARK_APP := $(BUILD_DIR)/memory_benchmark
 
@@ -46,7 +49,7 @@ $(SHARED_LIB): $(OBJS) | $(LIB_DIR)
 
 test: $(TEST_APP)
 
-verify: $(VERIFY_APP) $(COMPACT_TEST_APP) $(HEAP_INTEGRITY_APP) $(BLOCK_INDEX_APP) $(BLOCK_INDEX_LIFECYCLE_APP) $(INDEXED_LOOKUP_APP) $(PROTECTION_FAILURES_APP)
+verify: $(VERIFY_APP) $(COMPACT_TEST_APP) $(HEAP_INTEGRITY_APP) $(BLOCK_INDEX_APP) $(BLOCK_INDEX_LIFECYCLE_APP) $(INDEXED_LOOKUP_APP) $(PROTECTION_FAILURES_APP) $(ALLOCATION_STATE_APP) $(ALLOCATION_GUARD_APP) $(FREE_POISON_APP)
 	./$(VERIFY_APP)
 	./$(COMPACT_TEST_APP)
 	./$(HEAP_INTEGRITY_APP)
@@ -54,6 +57,9 @@ verify: $(VERIFY_APP) $(COMPACT_TEST_APP) $(HEAP_INTEGRITY_APP) $(BLOCK_INDEX_AP
 	./$(BLOCK_INDEX_LIFECYCLE_APP)
 	./$(INDEXED_LOOKUP_APP)
 	./$(PROTECTION_FAILURES_APP)
+	./$(ALLOCATION_STATE_APP)
+	./$(ALLOCATION_GUARD_APP)
+	./$(FREE_POISON_APP)
 
 benchmark: $(BENCHMARK_APP)
 	./$(BENCHMARK_APP)
@@ -100,3 +106,21 @@ $(PROTECTION_FAILURES_APP): verification/protection_failures.c $(CORE_SRCS) $(wi
 
 $(PERFORMANCE_APP): verification/performance_benchmark.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/performance_benchmark.c $(CORE_SRCS)
+
+$(ALLOCATION_STATE_APP): verification/allocation_state.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/allocation_state.c $(CORE_SRCS)
+
+$(ALLOCATION_GUARD_APP): verification/allocation_guard.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -DHMM_ENABLE_CANARIES=1 -o $@ verification/allocation_guard.c $(CORE_SRCS)
+
+$(FREE_POISON_APP): verification/free_poison.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -DHMM_ENABLE_CANARIES=1 -DHMM_ENABLE_POISON=1 -o $@ verification/free_poison.c $(CORE_SRCS)
+
+# Independent allocator build profiles.
+.PHONY: release debug
+
+release:
+	$(MAKE) BUILD_DIR=build/release CPPFLAGS="$(CPPFLAGS) -DHMM_ENABLE_CANARIES=0 -DHMM_ENABLE_POISON=0" CFLAGS="$(CFLAGS) -O2" static_lib shared_lib
+
+debug:
+	$(MAKE) BUILD_DIR=build/debug CPPFLAGS="$(CPPFLAGS) -DHMM_ENABLE_CANARIES=1 -DHMM_ENABLE_POISON=1" CFLAGS="$(CFLAGS) -O0 -g3" static_lib shared_lib

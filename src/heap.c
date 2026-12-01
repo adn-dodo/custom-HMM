@@ -126,6 +126,13 @@ block *growHeap(size_t size)
     }
 
     size_t growthSize = chunks * HEAP_CHUNK_SIZE;
+    size_t oldTailSize = 0;
+
+    if (heapState.lastPhysicalBlock != NULL && isBlockFree(heapState.lastPhysicalBlock)) {
+        checkFreePayload(heapState.lastPhysicalBlock);
+        oldTailSize = getBlockSize(heapState.lastPhysicalBlock);
+    }
+
     unsigned char *start = increaseProgramBreak(growthSize);
     if (start == NULL) {
         return NULL;
@@ -134,6 +141,7 @@ block *growHeap(size_t size)
     if (heapState.lastPhysicalBlock != NULL && isBlockFree(heapState.lastPhysicalBlock)) {
         setBlockSize(heapState.lastPhysicalBlock,
                      getBlockSize(heapState.lastPhysicalBlock) + (growthSize));
+        poisonFreePayloadFrom(heapState.lastPhysicalBlock, oldTailSize);
         return heapState.lastPhysicalBlock;
     }
 
@@ -150,6 +158,10 @@ block *growHeap(size_t size)
 void trimHeap(void)
 {
     validateHeapTail();
+
+    if (heapState.lastPhysicalBlock != NULL && isBlockFree(heapState.lastPhysicalBlock)) {
+        checkFreePayload(heapState.lastPhysicalBlock);
+    }
     if (heapState.lastPhysicalBlock == NULL || !isBlockFree(heapState.lastPhysicalBlock)) {
         return;
     }

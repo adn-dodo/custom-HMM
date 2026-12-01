@@ -153,7 +153,7 @@ static void testIndexCorruption(void)
     assert(unregisterBlockOffset(offset));
     assert(!validateHeap());
 
-    assert(registerBlockOffset(offset));
+    trackPhysicalBlock(payloadToBlock(ptr));
     assert(validateHeap());
 
     /* Register an aligned address inside the payload. */
