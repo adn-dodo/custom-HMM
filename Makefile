@@ -11,6 +11,7 @@ LIB_DIR := $(BUILD_DIR)/lib
 TEST_DIR := test
 
 SRCS := $(wildcard $(SRC_DIR)/*.c)
+CORE_SRCS := $(filter-out $(SRC_DIR)/heapWrappers.c,$(SRCS))
 OBJS := $(SRCS:$(SRC_DIR)/%.c=$(OBJ_DIR)/%.o)
 DEPS := $(SRCS:$(SRC_DIR)/%.c=$(DEP_DIR)/%.d)
 LIB := $(LIB_DIR)/libhmm.a
@@ -40,8 +41,8 @@ test: $(TEST_APP)
 verify: $(VERIFY_APP)
 	./$(VERIFY_APP)
 
-$(VERIFY_APP): verification/break_patterns.c src/HmmAlloc.c src/HmmFree.c inc/Hmm.h | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -O0 -o $@ verification/break_patterns.c src/HmmAlloc.c src/HmmFree.c
+$(VERIFY_APP): verification/break_patterns.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -O0 -o $@ verification/break_patterns.c $(CORE_SRCS)
 
 $(TEST_APP): $(OBJS) $(wildcard $(TEST_DIR)/*.c) | $(BUILD_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ $(wildcard $(TEST_DIR)/*.c) $(OBJS)

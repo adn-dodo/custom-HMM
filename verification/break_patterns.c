@@ -1,5 +1,6 @@
 #define _DEFAULT_SOURCE
 #include "Hmm.h"
+#include <stdbool.h>
 #include <unistd.h>
 #include <assert.h>
 #include <stdio.h>
