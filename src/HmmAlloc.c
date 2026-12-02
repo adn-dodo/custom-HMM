@@ -205,6 +205,41 @@ static bool tryExpandInPlace(block *current, size_t requested)
     return true;
 }
 
+static void shrinkInPlace(block *current, size_t requested)
+{
+    size_t requiredSize = alignSize(getGuardedAllocationSize(requested));
+
+    if (requiredSize < MIN_PAYLOAD_SIZE) {
+        requiredSize = MIN_PAYLOAD_SIZE;
+    }
+
+    /*
+     * Avoid creating a remainder too small to
+     * represent a valid free block.
+     */
+    if (getBlockSize(current) - requiredSize < HEADER_SIZE + MIN_PAYLOAD_SIZE) {
+        writeAllocationGuard(current, requested);
+        return;
+    }
+
+    /*
+     * Absorb an existing free successor before
+     * splitting to preserve the coalescing invariant.
+     */
+    block *next = getNextPhysicalBlock(current);
+
+    if (next != NULL && isBlockFree(next)) {
+        removeFreeBlock(next);
+        mergePhysicalBlocks(current, next);
+    }
+
+    splitBlock(current, requiredSize);
+
+    writeAllocationGuard(current, requested);
+
+    trimHeap();
+}
+
 void *reallocUnlocked(void *ptr, size_t reqSize)
 {
     if (ptr == NULL) {
@@ -220,7 +255,7 @@ void *reallocUnlocked(void *ptr, size_t reqSize)
     size_t oldSize = getCheckedUserSize(current);
 
     if (getUserCapacity(current) >= reqSize) {
-        writeAllocationGuard(current, reqSize);
+        shrinkInPlace(current, reqSize);
         return ptr;
     }
 
