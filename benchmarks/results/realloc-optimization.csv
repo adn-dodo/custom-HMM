@@ -1,0 +1,4 @@
+scenario,baseline_commit,optimized_commit,baseline_ns,optimized_ns,baseline_pointer_preserved_pct,optimized_pointer_preserved_pct,baseline_break_delta_bytes,optimized_break_delta_bytes
+Adjacent growth,74c4ec7,ab40868,1167.06,352.60,0,100,0,0
+Tail growth,74c4ec7,ab40868,4356.43,2335.64,0,100,36864,32768
+Tail shrinking,74c4ec7,ab40868,86.16,5267.77,100,100,0,-32768
