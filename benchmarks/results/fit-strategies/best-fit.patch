@@ -1,0 +1,33 @@
+--- a/src/freeList.c
++++ b/src/freeList.c
+@@ -119,6 +119,8 @@
+ 
+ block *findFirstFit(size_t size)
+ {
++    block *bestFit = NULL;
++
+     block *current = heapState.freeListHead;
+     block *previous = NULL;
+ 
+@@ -130,12 +132,19 @@
+         }
+ 
+         if (getBlockSize(current) >= size) {
+-            return current;
++            if (bestFit == NULL ||
++                getBlockSize(current) < getBlockSize(bestFit)) {
++                bestFit = current;
++            }
++
++            if (getBlockSize(current) == size) {
++                return current;
++            }
+         }
+ 
+         previous = current;
+         current = links->nextFree;
+     }
+ 
+-    return NULL;
++    return bestFit;
+ }
