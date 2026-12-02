@@ -246,3 +246,26 @@ $(BUILD_DIR)/concurrent_stress_debug: $(CONCURRENT_DEPS) | $(BUILD_DIR)
 verify-concurrent: $(BUILD_DIR)/concurrent_stress_release $(BUILD_DIR)/concurrent_stress_debug
 	timeout 180s ./$(BUILD_DIR)/concurrent_stress_release
 	timeout 180s ./$(BUILD_DIR)/concurrent_stress_debug
+
+# ThreadSanitizer verification of the core allocator.
+.PHONY: verify-tsan
+
+TSAN_DEPS := verification/concurrent_stress.c \
+             $(CORE_SRCS) \
+             $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h)
+
+TSAN_FLAGS := -Isrc -std=c11 -Werror -UNDEBUG \
+              -O1 -g3 -fno-builtin \
+              -fno-omit-frame-pointer \
+              -fsanitize=thread -fPIE -pie \
+              -DHMM_TEST_CORE_ONLY
+
+$(BUILD_DIR)/concurrent_tsan_release: $(TSAN_DEPS) | $(BUILD_DIR)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) $(TSAN_FLAGS) -DHMM_ENABLE_CANARIES=0 -DHMM_ENABLE_POISON=0 -o $@ $< $(CORE_SRCS)
+
+$(BUILD_DIR)/concurrent_tsan_debug: $(TSAN_DEPS) | $(BUILD_DIR)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) $(TSAN_FLAGS) -DHMM_ENABLE_CANARIES=1 -DHMM_ENABLE_POISON=1 -o $@ $< $(CORE_SRCS)
+
+verify-tsan: $(BUILD_DIR)/concurrent_tsan_release $(BUILD_DIR)/concurrent_tsan_debug
+	TSAN_OPTIONS=halt_on_error=1 timeout 180s ./$(BUILD_DIR)/concurrent_tsan_release
+	TSAN_OPTIONS=halt_on_error=1 timeout 180s ./$(BUILD_DIR)/concurrent_tsan_debug

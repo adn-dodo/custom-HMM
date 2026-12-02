@@ -10,6 +10,38 @@
 #include "Hmm.h"
 #include "hmmInternal.h"
 
+/*
+ * The ordinary test exercises libc replacement.
+ * Sanitizer builds exercise the core allocator
+ * without intercepting the sanitizer runtime.
+ */
+#ifdef HMM_TEST_CORE_ONLY
+#define testMalloc HmmAlloc
+#define testCalloc hmmCalloc
+#define testRealloc hmmReAlloc
+#define testFree HmmFree
+#else
+#define testMalloc malloc
+#define testCalloc calloc
+#define testRealloc realloc
+#define testFree free
+#endif
+
+static void *testAlignedAllocate(size_t alignment, size_t size)
+{
+#ifdef HMM_TEST_CORE_ONLY
+    return allocateAligned(alignment, size);
+#else
+    void *ptr = NULL;
+
+    if (posix_memalign(&ptr, alignment, size) != 0) {
+        return NULL;
+    }
+
+    return ptr;
+#endif
+}
+
 #define THREAD_COUNT 8
 #define SLOTS_PER_THREAD 32
 #define SLOT_COUNT (THREAD_COUNT * SLOTS_PER_THREAD)
@@ -81,7 +113,7 @@ static void allocateSlot(Allocation *slot, uint32_t *state, unsigned char patter
 
     switch (nextRandom(state) % 4) {
     case 0:
-        ptr = malloc(size);
+        ptr = testMalloc(size);
         break;
 
     case 1:
@@ -89,7 +121,7 @@ static void allocateSlot(Allocation *slot, uint32_t *state, unsigned char patter
         break;
 
     case 2:
-        ptr = calloc(size, 1);
+        ptr = testCalloc(size, 1);
 
         assert(ptr != NULL);
 
@@ -102,7 +134,8 @@ static void allocateSlot(Allocation *slot, uint32_t *state, unsigned char patter
     default: {
         size_t alignment = (size_t)16 << (nextRandom(state) % 9);
 
-        assert(posix_memalign(&ptr, alignment, size) == 0);
+        ptr = testAlignedAllocate(alignment, size);
+        assert(ptr != NULL);
         assert((uintptr_t)ptr % alignment == 0);
 
         break;
@@ -126,8 +159,10 @@ static void verifyFailedRealloc(Allocation *slot)
 
     errno = 0;
 
-    assert(realloc(slot->ptr, huge) == NULL);
+    assert(testRealloc(slot->ptr, huge) == NULL);
+#ifndef HMM_TEST_CORE_ONLY
     assert(errno == ENOMEM);
+#endif
     assert(hmmSize(slot->ptr) == oldCapacity);
 
     verifyData(slot, slot->size);
@@ -154,7 +189,7 @@ static void resizeSlot(Allocation *slot, uint32_t *state)
     unsigned char *resized;
 
     if (nextRandom(state) % 2 == 0) {
-        resized = realloc(slot->ptr, newSize);
+        resized = testRealloc(slot->ptr, newSize);
     } else {
         resized = hmmReAlloc(slot->ptr, newSize);
     }
@@ -180,7 +215,7 @@ static void releaseSlot(Allocation *slot, uint32_t *state)
     errno = EBUSY;
 
     if (nextRandom(state) % 2 == 0) {
-        free(slot->ptr);
+        testFree(slot->ptr);
     } else {
         HmmFree(slot->ptr);
     }
@@ -231,6 +266,8 @@ static void *worker(void *argument)
 
     size_t neighborStart = ((id + 1) % THREAD_COUNT) * SLOTS_PER_THREAD;
 
+    synchronizeThreads();
+
     for (size_t round = 0; round < ROUNDS; round++) {
 
         /* Allocate our own blocks. */
@@ -276,6 +313,8 @@ int main(void)
 
         assert(pthread_create(&threads[index], NULL, worker, &ids[index]) == 0);
     }
+
+    synchronizeThreads();
 
     for (size_t round = 0; round < ROUNDS; round++) {
         synchronizeThreads();
