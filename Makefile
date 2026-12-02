@@ -29,6 +29,8 @@ ALLOCATION_GUARD_APP := $(BUILD_DIR)/allocation_guard
 FREE_POISON_APP := $(BUILD_DIR)/free_poison
 THREAD_TEST_APP := $(BUILD_DIR)/thread_safety
 THREAD_DEBUG_APP := $(BUILD_DIR)/thread_safety_debug
+REALLOC_GROWTH_APP := $(BUILD_DIR)/realloc_growth
+REALLOC_GROWTH_DEBUG_APP := $(BUILD_DIR)/realloc_growth_debug
 PERFORMANCE_APP := $(BUILD_DIR)/performance_benchmark
 BENCHMARK_APP := $(BUILD_DIR)/memory_benchmark
 
@@ -51,7 +53,7 @@ $(SHARED_LIB): $(OBJS) | $(LIB_DIR)
 
 test: $(TEST_APP)
 
-verify: $(VERIFY_APP) $(COMPACT_TEST_APP) $(HEAP_INTEGRITY_APP) $(BLOCK_INDEX_APP) $(BLOCK_INDEX_LIFECYCLE_APP) $(INDEXED_LOOKUP_APP) $(PROTECTION_FAILURES_APP) $(ALLOCATION_STATE_APP) $(ALLOCATION_GUARD_APP) $(FREE_POISON_APP) $(THREAD_TEST_APP) $(THREAD_DEBUG_APP)
+verify: $(VERIFY_APP) $(COMPACT_TEST_APP) $(HEAP_INTEGRITY_APP) $(BLOCK_INDEX_APP) $(BLOCK_INDEX_LIFECYCLE_APP) $(INDEXED_LOOKUP_APP) $(PROTECTION_FAILURES_APP) $(ALLOCATION_STATE_APP) $(ALLOCATION_GUARD_APP) $(FREE_POISON_APP) $(THREAD_TEST_APP) $(THREAD_DEBUG_APP) $(REALLOC_GROWTH_APP) $(REALLOC_GROWTH_DEBUG_APP)
 	./$(VERIFY_APP)
 	./$(COMPACT_TEST_APP)
 	./$(HEAP_INTEGRITY_APP)
@@ -64,6 +66,8 @@ verify: $(VERIFY_APP) $(COMPACT_TEST_APP) $(HEAP_INTEGRITY_APP) $(BLOCK_INDEX_AP
 	./$(FREE_POISON_APP)
 	timeout 60s ./$(THREAD_TEST_APP)
 	timeout 60s ./$(THREAD_DEBUG_APP)
+	./$(REALLOC_GROWTH_APP)
+	./$(REALLOC_GROWTH_DEBUG_APP)
 
 benchmark: $(BENCHMARK_APP)
 	./$(BENCHMARK_APP)
@@ -154,3 +158,9 @@ verify-libc: release debug $(LIBC_VERIFY_APPS)
 	        timeout 30s env LD_PRELOAD="$(CURDIR)/build/$$profile/lib/libhmm.so" ./$$app; \
 	    done; \
 	done
+
+$(REALLOC_GROWTH_APP): verification/realloc_growth.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -Isrc -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/realloc_growth.c $(CORE_SRCS)
+
+$(REALLOC_GROWTH_DEBUG_APP): verification/realloc_growth.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -Isrc -std=c11 -O2 -Werror -UNDEBUG -DHMM_ENABLE_CANARIES=1 -DHMM_ENABLE_POISON=1 -o $@ verification/realloc_growth.c $(CORE_SRCS)

@@ -174,6 +174,37 @@ void *callocUnlocked(size_t nmemb, size_t size)
     return ptr;
 }
 
+static bool tryExpandInPlace(block *current, size_t requested)
+{
+    size_t requiredSize = alignSize(getGuardedAllocationSize(requested));
+
+    if (requiredSize == 0) {
+        return false;
+    }
+
+    block *next = getNextPhysicalBlock(current);
+
+    if (next == NULL || !isBlockFree(next)) {
+        return false;
+    }
+
+    size_t combinedSize = getBlockSize(current) + HEADER_SIZE + getBlockSize(next);
+
+    if (combinedSize < requiredSize) {
+        return false;
+    }
+
+    removeFreeBlock(next);
+
+    mergePhysicalBlocks(current, next);
+
+    splitBlock(current, requiredSize);
+
+    writeAllocationGuard(current, requested);
+
+    return true;
+}
+
 void *reallocUnlocked(void *ptr, size_t reqSize)
 {
     if (ptr == NULL) {
@@ -190,6 +221,10 @@ void *reallocUnlocked(void *ptr, size_t reqSize)
 
     if (getUserCapacity(current) >= reqSize) {
         writeAllocationGuard(current, reqSize);
+        return ptr;
+    }
+
+    if (tryExpandInPlace(current, reqSize)) {
         return ptr;
     }
 

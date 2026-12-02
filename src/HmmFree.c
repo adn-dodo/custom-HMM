@@ -6,7 +6,7 @@
 #include "Hmm.h"
 #include "hmmInternal.h"
 
-static void mergePhysicalBlocks(block *left, block *right)
+void mergePhysicalBlocks(block *left, block *right)
 {
     untrackPhysicalBlock(right);
 
