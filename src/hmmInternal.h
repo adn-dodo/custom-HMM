@@ -121,6 +121,8 @@ HMM_INTERNAL bool validateHeap(void);
 
 /* Internal operations require exclusive heap access. */
 HMM_INTERNAL void *allocUnlocked(size_t size);
+HMM_INTERNAL void *alignedAllocUnlocked(size_t alignment, size_t size);
+HMM_INTERNAL void *allocateAligned(size_t alignment, size_t size);
 HMM_INTERNAL void freeUnlocked(void *ptr);
 HMM_INTERNAL void *callocUnlocked(size_t nmemb, size_t size);
 HMM_INTERNAL void *reallocUnlocked(void *ptr, size_t size);

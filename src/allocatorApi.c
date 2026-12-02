@@ -84,3 +84,14 @@ size_t hmmSize(void *ptr)
 
     return result;
 }
+
+void *allocateAligned(size_t alignment, size_t size)
+{
+    lockHeap();
+
+    void *result = alignedAllocUnlocked(alignment, size);
+
+    unlockHeap();
+
+    return result;
+}

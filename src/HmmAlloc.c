@@ -76,6 +76,88 @@ void *allocUnlocked(size_t size)
     return blockToPayload(current);
 }
 
+void *alignedAllocUnlocked(size_t alignment, size_t size)
+{
+    if (alignment == 0 || (alignment & (alignment - 1)) != 0 || size == 0) {
+        return NULL;
+    }
+
+    if (alignment <= ALIGNMENT) {
+        return allocUnlocked(size);
+    }
+
+    size_t requiredSize = getGuardedAllocationSize(size);
+    size_t alignedSize = alignSize(requiredSize);
+
+    if (alignedSize == 0) {
+        return NULL;
+    }
+
+    if (alignedSize < MIN_PAYLOAD_SIZE) {
+        alignedSize = MIN_PAYLOAD_SIZE;
+    }
+
+    const size_t minimumBlockSize = HEADER_SIZE + MIN_PAYLOAD_SIZE;
+
+    /*
+     * Reserve enough room for alignment adjustment
+     * and a valid leading free block.
+     */
+    if (alignment > SIZE_MAX - minimumBlockSize) {
+        return NULL;
+    }
+
+    size_t extra = alignment + minimumBlockSize;
+
+    if (alignedSize > SIZE_MAX - extra) {
+        return NULL;
+    }
+
+    size_t searchSize = alignedSize + extra;
+
+    block *current = findFirstFit(searchSize);
+
+    if (current == NULL) {
+        current = growHeap(searchSize);
+    }
+
+    if (current == NULL) {
+        return NULL;
+    }
+
+    uintptr_t address = (uintptr_t)blockToPayload(current);
+
+    size_t leadingSize = (alignment - (address & (alignment - 1))) & (alignment - 1);
+
+    /*
+     * Do not create a prefix too small to contain
+     * a valid free block.
+     */
+    if (leadingSize != 0 && leadingSize < minimumBlockSize) {
+        leadingSize += alignment;
+    }
+
+    removeFreeBlock(current);
+
+    if (leadingSize != 0) {
+        block *prefix = current;
+
+        splitBlock(prefix, leadingSize - HEADER_SIZE);
+
+        current = getNextPhysicalBlock(prefix);
+
+        removeFreeBlock(current);
+        insertFreeBlockAtFront(prefix);
+    }
+
+    splitBlock(current, alignedSize);
+
+    markBlockAllocated(current);
+    writeAllocationGuard(current, size);
+
+    return blockToPayload(current);
+}
+
 void *callocUnlocked(size_t nmemb, size_t size)
 {
     if (size != 0 && nmemb > SIZE_MAX / size) {
