@@ -1,0 +1,46 @@
+diff --git a/src/freePoison.c b/src/freePoison.c
+index ab00500..6d33c87 100644
+--- a/src/freePoison.c
++++ b/src/freePoison.c
+@@ -25,20 +25,36 @@ void poisonFreePayloadFrom(block *current, size_t offset)
+ bool hasValidFreePoison(block *current)
+ {
+ #if HMM_ENABLE_POISON
++    enum { POISON_CHECK_CHUNK_SIZE = 256 };
++
+     size_t size = getBlockSize(current);
+ 
+-    const unsigned char *payload = blockToPayload(current);
++    if (size <= sizeof(FreeLinks)) {
++        return true;
++    }
++
++    const unsigned char *payload = blockToPayload(current) + sizeof(FreeLinks);
++
++    size_t remaining = size - sizeof(FreeLinks);
++
++    unsigned char expected[POISON_CHECK_CHUNK_SIZE];
++
++    memset(expected, FREE_POISON_VALUE, sizeof(expected));
+ 
+-    for (size_t index = sizeof(FreeLinks); index < size; index++) {
+-        if (payload[index] != FREE_POISON_VALUE) {
++    while (remaining >= sizeof(expected)) {
++        if (memcmp(payload, expected, sizeof(expected)) != 0) {
+             return false;
+         }
++
++        payload += sizeof(expected);
++        remaining -= sizeof(expected);
+     }
++
++    return remaining == 0 || memcmp(payload, expected, remaining) == 0;
+ #else
+     (void)current;
+-#endif
+-
+     return true;
++#endif
+ }
+ 
+ void checkFreePayload(block *current)

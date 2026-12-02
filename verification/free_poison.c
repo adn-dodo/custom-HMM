@@ -160,8 +160,67 @@ static void testNormalOperations(void)
     assert(getBlockIndexCapacity() == 0);
 }
 
+static void testPoisonScanBoundaries(void)
+{
+    const size_t sizes[] = {1, 16, 240, 256, 272, 512, 528, 2048};
+
+    for (size_t index = 0; index < sizeof(sizes) / sizeof(sizes[0]); index++) {
+
+        void *ptr = HmmAlloc(sizes[index]);
+        void *guard = HmmAlloc(64);
+
+        assert(ptr != NULL);
+        assert(guard != NULL);
+
+        block *current = payloadToBlock(ptr);
+
+        HmmFree(ptr);
+
+        assert(hasValidFreePoison(current));
+
+        unsigned char *payload = blockToPayload(current);
+
+        size_t size = getBlockSize(current);
+
+        const size_t offsets[] = {sizeof(FreeLinks),       sizeof(FreeLinks) + 1,
+                                  sizeof(FreeLinks) + 255, sizeof(FreeLinks) + 256,
+                                  sizeof(FreeLinks) + 257, sizeof(FreeLinks) + 511,
+                                  sizeof(FreeLinks) + 512, size - 1};
+
+        for (size_t offsetIndex = 0; offsetIndex < sizeof(offsets) / sizeof(offsets[0]);
+             offsetIndex++) {
+
+            size_t offset = offsets[offsetIndex];
+
+            if (offset < sizeof(FreeLinks) || offset >= size) {
+                continue;
+            }
+
+            unsigned char original = payload[offset];
+
+            payload[offset] ^= 0xFF;
+
+            assert(!hasValidFreePoison(current));
+
+            payload[offset] = original;
+
+            assert(hasValidFreePoison(current));
+        }
+
+        assert(validateHeap());
+
+        HmmFree(guard);
+
+        assert(validateHeap());
+    }
+}
+
 int main(void)
 {
+    testPoisonScanBoundaries();
+
+    puts("Poison verification boundaries: PASS");
+
     struct rlimit limit = {0, 0};
 
     assert(setrlimit(RLIMIT_CORE, &limit) == 0);
