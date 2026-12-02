@@ -194,3 +194,36 @@ $(SYSTEM_FAILURE_APP): verification/system_call_failures.c $(CORE_SRCS) $(wildca
 
 $(SYSTEM_FAILURE_DEBUG_APP): verification/system_call_failures.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
 	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -Isrc -std=c11 -O0 -Werror -UNDEBUG -DHMM_ENABLE_CANARIES=1 -DHMM_ENABLE_POISON=1 -o $@ $< $(CORE_SRCS) -Wl,--wrap=sbrk -Wl,--wrap=mmap
+
+# Extended randomized correctness verification.
+.PHONY: verify-stress verify-ubsan
+
+STRESS_DEPS := verification/randomized_stress.c \
+               $(CORE_SRCS) \
+               $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h)
+
+STRESS_FLAGS := -Isrc -std=c11 -Werror -UNDEBUG
+
+UBSAN_FLAGS := -O1 -g3 -fno-omit-frame-pointer \
+               -fsanitize=undefined \
+               -fno-sanitize-recover=all
+
+$(BUILD_DIR)/randomized_stress_release: $(STRESS_DEPS) | $(BUILD_DIR)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) $(STRESS_FLAGS) -O2 -DHMM_ENABLE_CANARIES=0 -DHMM_ENABLE_POISON=0 -o $@ $< $(CORE_SRCS)
+
+$(BUILD_DIR)/randomized_stress_debug: $(STRESS_DEPS) | $(BUILD_DIR)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) $(STRESS_FLAGS) -O0 -g3 -DHMM_ENABLE_CANARIES=1 -DHMM_ENABLE_POISON=1 -o $@ $< $(CORE_SRCS)
+
+$(BUILD_DIR)/randomized_ubsan_release: $(STRESS_DEPS) | $(BUILD_DIR)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) $(STRESS_FLAGS) $(UBSAN_FLAGS) -DHMM_ENABLE_CANARIES=0 -DHMM_ENABLE_POISON=0 -o $@ $< $(CORE_SRCS)
+
+$(BUILD_DIR)/randomized_ubsan_debug: $(STRESS_DEPS) | $(BUILD_DIR)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) $(STRESS_FLAGS) $(UBSAN_FLAGS) -DHMM_ENABLE_CANARIES=1 -DHMM_ENABLE_POISON=1 -o $@ $< $(CORE_SRCS)
+
+verify-stress: $(BUILD_DIR)/randomized_stress_release $(BUILD_DIR)/randomized_stress_debug
+	timeout 180s ./$(BUILD_DIR)/randomized_stress_release
+	timeout 180s ./$(BUILD_DIR)/randomized_stress_debug
+
+verify-ubsan: $(BUILD_DIR)/randomized_ubsan_release $(BUILD_DIR)/randomized_ubsan_debug
+	UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 timeout 180s ./$(BUILD_DIR)/randomized_ubsan_release
+	UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 timeout 180s ./$(BUILD_DIR)/randomized_ubsan_debug

@@ -1,0 +1,284 @@
+#define _DEFAULT_SOURCE
+
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+#include "Hmm.h"
+#include "hmmInternal.h"
+
+#define SLOT_COUNT 128
+#define OPERATIONS 50000
+#define CHECK_INTERVAL 128
+
+typedef struct {
+    unsigned char *ptr;
+    size_t size;
+    unsigned char pattern;
+} Allocation;
+
+static uint32_t nextRandom(uint32_t *state)
+{
+    uint32_t value = *state;
+
+    value ^= value << 13;
+    value ^= value >> 17;
+    value ^= value << 5;
+
+    *state = value;
+
+    return value;
+}
+
+static size_t randomSize(uint32_t *state)
+{
+    uint32_t value = nextRandom(state);
+
+    switch (value % 4) {
+    case 0:
+        return 1 + nextRandom(state) % 32;
+    case 1:
+        return 33 + nextRandom(state) % 480;
+    case 2:
+        return 513 + nextRandom(state) % 3584;
+    default:
+        return 4097 + nextRandom(state) % 12288;
+    }
+}
+
+static unsigned char expectedByte(const Allocation *allocation, size_t index)
+{
+    return (unsigned char)(allocation->pattern + index % 251);
+}
+
+static void fillAllocation(Allocation *allocation)
+{
+    for (size_t index = 0; index < allocation->size; index++) {
+
+        allocation->ptr[index] = expectedByte(allocation, index);
+    }
+}
+
+static void verifyData(const Allocation *allocation, size_t size)
+{
+    for (size_t index = 0; index < size; index++) {
+        assert(allocation->ptr[index] == expectedByte(allocation, index));
+    }
+}
+
+static void verifyNoOverlap(const Allocation *slots, size_t selected)
+{
+    uintptr_t start = (uintptr_t)slots[selected].ptr;
+
+    assert(slots[selected].size <= UINTPTR_MAX - start);
+
+    uintptr_t end = start + slots[selected].size;
+
+    for (size_t index = 0; index < SLOT_COUNT; index++) {
+        if (index == selected || slots[index].ptr == NULL) {
+            continue;
+        }
+
+        uintptr_t otherStart = (uintptr_t)slots[index].ptr;
+
+        assert(slots[index].size <= UINTPTR_MAX - otherStart);
+
+        uintptr_t otherEnd = otherStart + slots[index].size;
+
+        assert(end <= otherStart || otherEnd <= start);
+    }
+}
+
+static void verifyAll(const Allocation *slots)
+{
+    assert(validateHeap());
+
+    for (size_t index = 0; index < SLOT_COUNT; index++) {
+        if (slots[index].ptr == NULL) {
+            continue;
+        }
+
+        assert(hmmSize(slots[index].ptr) >= slots[index].size);
+
+        verifyData(&slots[index], slots[index].size);
+
+        verifyNoOverlap(slots, index);
+    }
+}
+
+static void allocateSlot(Allocation *slot, uint32_t *state)
+{
+    size_t requested = randomSize(state);
+
+    unsigned char *ptr = NULL;
+
+    switch (nextRandom(state) % 3) {
+    case 0:
+        ptr = HmmAlloc(requested);
+        break;
+
+    case 1:
+        ptr = hmmCalloc(requested, 1);
+
+        assert(ptr != NULL);
+
+        for (size_t index = 0; index < requested; index++) {
+            assert(ptr[index] == 0);
+        }
+
+        break;
+
+    default: {
+        size_t alignment = (size_t)16 << (nextRandom(state) % 9);
+
+        ptr = allocateAligned(alignment, requested);
+
+        assert(ptr != NULL);
+        assert((uintptr_t)ptr % alignment == 0);
+
+        break;
+    }
+    }
+
+    assert(ptr != NULL);
+    assert((uintptr_t)ptr % ALIGNMENT == 0);
+    assert(hmmSize(ptr) >= requested);
+
+    slot->ptr = ptr;
+    slot->size = requested;
+    slot->pattern = (unsigned char)nextRandom(state);
+}
+
+static void resizeSlot(Allocation *slot, uint32_t *state)
+{
+    size_t newSize = randomSize(state);
+
+    size_t preservedSize = slot->size < newSize ? slot->size : newSize;
+
+    unsigned char *resized = hmmReAlloc(slot->ptr, newSize);
+
+    assert(resized != NULL);
+    assert((uintptr_t)resized % ALIGNMENT == 0);
+
+    slot->ptr = resized;
+
+    verifyData(slot, preservedSize);
+
+    slot->size = newSize;
+
+    assert(hmmSize(resized) >= newSize);
+}
+
+static void testFailedRealloc(Allocation *slot)
+{
+    size_t oldSize = hmmSize(slot->ptr);
+
+    void *oldBreak = sbrk(0);
+
+    size_t oldCount = getBlockIndexCount();
+
+    assert(hmmReAlloc(slot->ptr, SIZE_MAX) == NULL);
+
+    assert(hmmSize(slot->ptr) == oldSize);
+    assert(sbrk(0) == oldBreak);
+    assert(getBlockIndexCount() == oldCount);
+
+    verifyData(slot, slot->size);
+}
+
+static void runStress(uint32_t seed)
+{
+    Allocation slots[SLOT_COUNT] = {0};
+
+    uint32_t state = seed;
+
+    void *initialBreak = sbrk(0);
+
+    assert(validateHeap());
+
+    for (size_t operation = 0; operation < OPERATIONS; operation++) {
+
+        size_t index = nextRandom(&state) % SLOT_COUNT;
+
+        Allocation *slot = &slots[index];
+
+        if (slot->ptr == NULL) {
+            allocateSlot(slot, &state);
+
+            verifyNoOverlap(slots, index);
+            fillAllocation(slot);
+        } else {
+            verifyData(slot, slot->size);
+
+            switch (nextRandom(&state) % 6) {
+            case 0:
+            case 1:
+                HmmFree(slot->ptr);
+                *slot = (Allocation){0};
+                break;
+
+            case 2:
+            case 3:
+                resizeSlot(slot, &state);
+                verifyNoOverlap(slots, index);
+                fillAllocation(slot);
+                break;
+
+            case 4:
+                testFailedRealloc(slot);
+                break;
+
+            default:
+                assert(hmmSize(slot->ptr) >= slot->size);
+                break;
+            }
+        }
+
+        if ((operation + 1) % CHECK_INTERVAL == 0) {
+            verifyAll(slots);
+        }
+    }
+
+    verifyAll(slots);
+
+    for (size_t index = 0; index < SLOT_COUNT; index++) {
+        if (slots[index].ptr != NULL) {
+            HmmFree(slots[index].ptr);
+        }
+    }
+
+    assert(validateHeap());
+    assert(sbrk(0) == initialBreak);
+    assert(getBlockIndexCount() == 0);
+    assert(getBlockIndexCapacity() == 0);
+}
+
+int main(void)
+{
+    const uint32_t seeds[] = {12345, 67890, 314159, 271828, 987654321};
+
+    size_t seedCount = sizeof(seeds) / sizeof(seeds[0]);
+
+    for (size_t index = 0; index < seedCount; index++) {
+        runStress(seeds[index]);
+
+        printf("Seed %u: PASS\n", seeds[index]);
+    }
+
+    puts("Randomized allocation: PASS");
+    puts("Randomized deallocation: PASS");
+    puts("Randomized realloc: PASS");
+    puts("Calloc zero initialization: PASS");
+    puts("Aligned allocation: PASS");
+    puts("Failed realloc preservation: PASS");
+    puts("Non-overlapping allocations: PASS");
+    puts("Live data integrity: PASS");
+    puts("Heap and bitmap integrity: PASS");
+    puts("Complete heap release: PASS");
+
+    printf("Total randomized operations: %zu\n", seedCount * OPERATIONS);
+
+    return 0;
+}
