@@ -134,3 +134,23 @@ $(THREAD_TEST_APP): verification/thread_safety.c $(SRCS) $(wildcard $(INC_DIR)/*
 
 $(THREAD_DEBUG_APP): verification/thread_safety.c $(SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
 	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -Isrc -std=c11 -O0 -Werror -UNDEBUG -fno-builtin -DHMM_ENABLE_CANARIES=1 -DHMM_ENABLE_POISON=1 -o $@ verification/thread_safety.c $(SRCS)
+
+# Verify allocator replacement through actual ELF interposition.
+.PHONY: verify-libc
+
+LIBC_VERIFY_APPS := $(BUILD_DIR)/libc_compatibility \
+                    $(BUILD_DIR)/aligned_allocation \
+                    $(BUILD_DIR)/extended_libc
+
+$(LIBC_VERIFY_APPS): $(BUILD_DIR)/%: verification/%.c | $(BUILD_DIR)
+	$(CC) -std=c11 -Wall -Wextra -Werror -O2 -UNDEBUG -fno-builtin $< -ldl -o $@
+
+verify-libc: release debug $(LIBC_VERIFY_APPS)
+	@set -e; \
+	ulimit -c 0; \
+	for profile in release debug; do \
+	    echo "========== LIBC: $$profile =========="; \
+	    for app in $(LIBC_VERIFY_APPS); do \
+	        timeout 30s env LD_PRELOAD="$(CURDIR)/build/$$profile/lib/libhmm.so" ./$$app; \
+	    done; \
+	done

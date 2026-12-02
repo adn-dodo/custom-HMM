@@ -1,0 +1,219 @@
+#define _GNU_SOURCE
+
+#include <assert.h>
+#include <dlfcn.h>
+#include <errno.h>
+#include <malloc.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+static void testInterposition(void)
+{
+    const char *symbols[] = {"malloc",         "calloc",        "realloc",    "free",
+                             "posix_memalign", "aligned_alloc", "memalign",   "malloc_usable_size",
+                             "valloc",         "pvalloc",       "free_sized", "free_aligned_sized"};
+
+    void *allocator = dlsym(RTLD_DEFAULT, "HmmAlloc");
+
+    Dl_info allocatorInfo;
+
+    assert(allocator != NULL);
+    assert(dladdr(allocator, &allocatorInfo) != 0);
+
+    for (size_t index = 0; index < sizeof(symbols) / sizeof(symbols[0]); index++) {
+
+        void *symbol = dlsym(RTLD_DEFAULT, symbols[index]);
+
+        Dl_info symbolInfo;
+
+        assert(symbol != NULL);
+        assert(dladdr(symbol, &symbolInfo) != 0);
+
+        assert(symbolInfo.dli_fbase == allocatorInfo.dli_fbase);
+    }
+
+    puts("All 12 allocation symbols interposed: PASS");
+}
+
+static void checkAllocation(void *ptr, size_t alignment, size_t size)
+{
+    assert(ptr != NULL);
+
+    assert((uintptr_t)ptr % alignment == 0);
+    assert(malloc_usable_size(ptr) >= size);
+
+    memset(ptr, 0xAB, size);
+
+    unsigned char *data = ptr;
+
+    for (size_t index = 0; index < size; index++) {
+        assert(data[index] == 0xAB);
+    }
+
+    free(ptr);
+}
+
+static void testAlignedAllocations(void)
+{
+    for (size_t alignment = 8; alignment <= 8192; alignment *= 2) {
+
+        checkAllocation(aligned_alloc(alignment, alignment), alignment, alignment);
+
+        checkAllocation(aligned_alloc(alignment, 137), alignment, 137);
+
+        checkAllocation(memalign(alignment, 137), alignment, 137);
+    }
+
+    puts("aligned_alloc and memalign: PASS");
+}
+
+static void testPageAllocations(void)
+{
+    long page = sysconf(_SC_PAGESIZE);
+
+    assert(page > 0);
+
+    size_t pageSize = (size_t)page;
+
+    checkAllocation(valloc(137), pageSize, 137);
+
+    checkAllocation(pvalloc(pageSize + 1), pageSize, pageSize * 2);
+
+    checkAllocation(pvalloc(0), pageSize, pageSize);
+
+    puts("Page-aligned allocation: PASS");
+    puts("Page-size rounding: PASS");
+}
+
+static void testUsableSize(void)
+{
+    assert(malloc_usable_size(NULL) == 0);
+
+    for (size_t size = 1; size <= 256; size++) {
+        void *ptr = malloc(size);
+
+        assert(ptr != NULL);
+        assert(malloc_usable_size(ptr) >= size);
+
+        free(ptr);
+    }
+
+    puts("malloc_usable_size: PASS");
+}
+
+static void testReallocarray(void)
+{
+    unsigned char *ptr = calloc(8, 8);
+
+    assert(ptr != NULL);
+
+    memset(ptr, 0xCD, 64);
+
+    unsigned char *grown = reallocarray(ptr, 32, 8);
+
+    assert(grown != NULL);
+
+    for (size_t index = 0; index < 64; index++) {
+        assert(grown[index] == 0xCD);
+    }
+
+    volatile size_t huge = SIZE_MAX;
+
+    errno = 0;
+
+    assert(reallocarray(grown, huge, 2) == NULL);
+    assert(errno == ENOMEM);
+
+    for (size_t index = 0; index < 64; index++) {
+        assert(grown[index] == 0xCD);
+    }
+
+    free(grown);
+
+    puts("Native glibc reallocarray compatibility: PASS");
+    puts("Reallocarray overflow protection: PASS");
+    puts("Failed reallocarray preserves data: PASS");
+}
+
+static void testInvalidRequests(void)
+{
+    volatile size_t huge = SIZE_MAX;
+    volatile size_t invalidAlignment = 24;
+
+    errno = 0;
+    assert(aligned_alloc(invalidAlignment, 128) == NULL);
+    assert(errno == EINVAL);
+
+    errno = 0;
+    assert(memalign(invalidAlignment, 128) == NULL);
+    assert(errno == EINVAL);
+
+    errno = 0;
+    assert(aligned_alloc(64, huge) == NULL);
+    assert(errno == ENOMEM);
+
+    errno = 0;
+    assert(valloc(huge) == NULL);
+    assert(errno == ENOMEM);
+
+    errno = 0;
+    assert(pvalloc(huge) == NULL);
+    assert(errno == ENOMEM);
+
+    puts("Invalid alignment and oversized requests: PASS");
+}
+
+static void testSizedFree(void)
+{
+    typedef void (*SizedFree)(void *, size_t);
+
+    typedef void (*AlignedSizedFree)(void *, size_t, size_t);
+
+    SizedFree sizedFree = (SizedFree)dlsym(RTLD_DEFAULT, "free_sized");
+
+    AlignedSizedFree alignedSizedFree = (AlignedSizedFree)dlsym(RTLD_DEFAULT, "free_aligned_sized");
+
+    assert(sizedFree != NULL);
+    assert(alignedSizedFree != NULL);
+
+    void *ptr = malloc(128);
+
+    assert(ptr != NULL);
+
+    errno = EBUSY;
+
+    sizedFree(ptr, 128);
+
+    assert(errno == EBUSY);
+
+    ptr = aligned_alloc(64, 128);
+
+    assert(ptr != NULL);
+
+    errno = EINVAL;
+
+    alignedSizedFree(ptr, 64, 128);
+
+    assert(errno == EINVAL);
+
+    puts("C23 sized deallocation: PASS");
+    puts("Errno preservation: PASS");
+}
+
+int main(void)
+{
+    testInterposition();
+    testAlignedAllocations();
+    testPageAllocations();
+    testUsableSize();
+    testReallocarray();
+    testInvalidRequests();
+    testSizedFree();
+
+    puts("All extended libc tests passed");
+
+    return 0;
+}
