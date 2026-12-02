@@ -227,3 +227,22 @@ verify-stress: $(BUILD_DIR)/randomized_stress_release $(BUILD_DIR)/randomized_st
 verify-ubsan: $(BUILD_DIR)/randomized_ubsan_release $(BUILD_DIR)/randomized_ubsan_debug
 	UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 timeout 180s ./$(BUILD_DIR)/randomized_ubsan_release
 	UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 timeout 180s ./$(BUILD_DIR)/randomized_ubsan_debug
+
+# Extended concurrent allocator verification.
+.PHONY: verify-concurrent
+
+CONCURRENT_DEPS := verification/concurrent_stress.c \
+                   $(SRCS) \
+                   $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h)
+
+CONCURRENT_FLAGS := -Isrc -std=c11 -Werror -UNDEBUG -fno-builtin
+
+$(BUILD_DIR)/concurrent_stress_release: $(CONCURRENT_DEPS) | $(BUILD_DIR)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) $(CONCURRENT_FLAGS) -O2 -DHMM_ENABLE_CANARIES=0 -DHMM_ENABLE_POISON=0 -o $@ $< $(SRCS)
+
+$(BUILD_DIR)/concurrent_stress_debug: $(CONCURRENT_DEPS) | $(BUILD_DIR)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) $(CONCURRENT_FLAGS) -O0 -g3 -DHMM_ENABLE_CANARIES=1 -DHMM_ENABLE_POISON=1 -o $@ $< $(SRCS)
+
+verify-concurrent: $(BUILD_DIR)/concurrent_stress_release $(BUILD_DIR)/concurrent_stress_debug
+	timeout 180s ./$(BUILD_DIR)/concurrent_stress_release
+	timeout 180s ./$(BUILD_DIR)/concurrent_stress_debug

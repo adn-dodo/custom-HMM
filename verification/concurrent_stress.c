@@ -1,0 +1,330 @@
+#define _POSIX_C_SOURCE 200809L
+
+#include <assert.h>
+#include <errno.h>
+#include <pthread.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#include "Hmm.h"
+#include "hmmInternal.h"
+
+#define THREAD_COUNT 8
+#define SLOTS_PER_THREAD 32
+#define SLOT_COUNT (THREAD_COUNT * SLOTS_PER_THREAD)
+#define ROUNDS 200
+
+typedef struct {
+    unsigned char *ptr;
+    size_t size;
+    unsigned char pattern;
+} Allocation;
+
+static Allocation slots[SLOT_COUNT];
+static pthread_barrier_t barrier;
+
+static uint32_t nextRandom(uint32_t *state)
+{
+    uint32_t value = *state;
+
+    value ^= value << 13;
+    value ^= value >> 17;
+    value ^= value << 5;
+
+    *state = value;
+
+    return value;
+}
+
+static size_t randomSize(uint32_t *state)
+{
+    if (nextRandom(state) % 2 == 0) {
+        return 1 + nextRandom(state) % 256;
+    }
+
+    return 257 + nextRandom(state) % 7936;
+}
+
+static void synchronizeThreads(void)
+{
+    int result = pthread_barrier_wait(&barrier);
+
+    assert(result == 0 || result == PTHREAD_BARRIER_SERIAL_THREAD);
+}
+
+static unsigned char expectedByte(const Allocation *slot, size_t index)
+{
+    return (unsigned char)(slot->pattern + index % 251);
+}
+
+static void fillAllocation(Allocation *slot)
+{
+    for (size_t index = 0; index < slot->size; index++) {
+        slot->ptr[index] = expectedByte(slot, index);
+    }
+}
+
+static void verifyData(const Allocation *slot, size_t size)
+{
+    for (size_t index = 0; index < size; index++) {
+        assert(slot->ptr[index] == expectedByte(slot, index));
+    }
+}
+
+static void allocateSlot(Allocation *slot, uint32_t *state, unsigned char pattern)
+{
+    assert(slot->ptr == NULL);
+
+    size_t size = randomSize(state);
+    void *ptr = NULL;
+
+    switch (nextRandom(state) % 4) {
+    case 0:
+        ptr = malloc(size);
+        break;
+
+    case 1:
+        ptr = HmmAlloc(size);
+        break;
+
+    case 2:
+        ptr = calloc(size, 1);
+
+        assert(ptr != NULL);
+
+        for (size_t index = 0; index < size; index++) {
+            assert(((unsigned char *)ptr)[index] == 0);
+        }
+
+        break;
+
+    default: {
+        size_t alignment = (size_t)16 << (nextRandom(state) % 9);
+
+        assert(posix_memalign(&ptr, alignment, size) == 0);
+        assert((uintptr_t)ptr % alignment == 0);
+
+        break;
+    }
+    }
+
+    assert(ptr != NULL);
+    assert((uintptr_t)ptr % ALIGNMENT == 0);
+    assert(hmmSize(ptr) >= size);
+
+    *slot = (Allocation){.ptr = ptr, .size = size, .pattern = pattern};
+
+    fillAllocation(slot);
+}
+
+static void verifyFailedRealloc(Allocation *slot)
+{
+    size_t oldCapacity = hmmSize(slot->ptr);
+
+    volatile size_t huge = SIZE_MAX;
+
+    errno = 0;
+
+    assert(realloc(slot->ptr, huge) == NULL);
+    assert(errno == ENOMEM);
+    assert(hmmSize(slot->ptr) == oldCapacity);
+
+    verifyData(slot, slot->size);
+}
+
+static void resizeSlot(Allocation *slot, uint32_t *state)
+{
+    verifyData(slot, slot->size);
+
+    if (nextRandom(state) % 8 == 0) {
+        verifyFailedRealloc(slot);
+    }
+
+    size_t newSize;
+
+    if (nextRandom(state) % 2 == 0) {
+        newSize = slot->size / 2 + 1;
+    } else {
+        newSize = slot->size + randomSize(state);
+    }
+
+    size_t preserved = slot->size < newSize ? slot->size : newSize;
+
+    unsigned char *resized;
+
+    if (nextRandom(state) % 2 == 0) {
+        resized = realloc(slot->ptr, newSize);
+    } else {
+        resized = hmmReAlloc(slot->ptr, newSize);
+    }
+
+    assert(resized != NULL);
+
+    slot->ptr = resized;
+
+    verifyData(slot, preserved);
+
+    slot->size = newSize;
+
+    assert((uintptr_t)slot->ptr % ALIGNMENT == 0);
+    assert(hmmSize(slot->ptr) >= newSize);
+
+    fillAllocation(slot);
+}
+
+static void releaseSlot(Allocation *slot, uint32_t *state)
+{
+    verifyData(slot, slot->size);
+
+    errno = EBUSY;
+
+    if (nextRandom(state) % 2 == 0) {
+        free(slot->ptr);
+    } else {
+        HmmFree(slot->ptr);
+    }
+
+    assert(errno == EBUSY);
+
+    *slot = (Allocation){0};
+}
+
+/* Called only while all workers are at a barrier. */
+static void verifyAllAllocations(void)
+{
+    assert(validateHeap());
+
+    for (size_t index = 0; index < SLOT_COUNT; index++) {
+        Allocation *slot = &slots[index];
+
+        assert(slot->ptr != NULL);
+        assert(hmmSize(slot->ptr) >= slot->size);
+
+        verifyData(slot, slot->size);
+
+        uintptr_t start = (uintptr_t)slot->ptr;
+
+        assert(slot->size <= UINTPTR_MAX - start);
+
+        uintptr_t end = start + slot->size;
+
+        for (size_t other = 0; other < index; other++) {
+            uintptr_t otherStart = (uintptr_t)slots[other].ptr;
+
+            assert(slots[other].size <= UINTPTR_MAX - otherStart);
+
+            uintptr_t otherEnd = otherStart + slots[other].size;
+
+            assert(end <= otherStart || otherEnd <= start);
+        }
+    }
+}
+
+static void *worker(void *argument)
+{
+    size_t id = *(size_t *)argument;
+
+    uint32_t state = UINT32_C(12345) + (uint32_t)id;
+
+    size_t ownStart = id * SLOTS_PER_THREAD;
+
+    size_t neighborStart = ((id + 1) % THREAD_COUNT) * SLOTS_PER_THREAD;
+
+    for (size_t round = 0; round < ROUNDS; round++) {
+
+        /* Allocate our own blocks. */
+        for (size_t index = 0; index < SLOTS_PER_THREAD; index++) {
+
+            allocateSlot(&slots[ownStart + index], &state,
+                         (unsigned char)(ownStart + index + round));
+        }
+
+        synchronizeThreads();
+        synchronizeThreads();
+
+        /* Resize blocks allocated by another thread. */
+        for (size_t index = 0; index < SLOTS_PER_THREAD; index++) {
+
+            resizeSlot(&slots[neighborStart + index], &state);
+        }
+
+        synchronizeThreads();
+        synchronizeThreads();
+
+        /* Release another thread's allocations. */
+        for (size_t index = 0; index < SLOTS_PER_THREAD; index++) {
+
+            releaseSlot(&slots[neighborStart + index], &state);
+        }
+
+        synchronizeThreads();
+    }
+
+    return NULL;
+}
+
+int main(void)
+{
+    pthread_t threads[THREAD_COUNT];
+    size_t ids[THREAD_COUNT];
+
+    assert(pthread_barrier_init(&barrier, NULL, THREAD_COUNT + 1) == 0);
+
+    for (size_t index = 0; index < THREAD_COUNT; index++) {
+        ids[index] = index;
+
+        assert(pthread_create(&threads[index], NULL, worker, &ids[index]) == 0);
+    }
+
+    for (size_t round = 0; round < ROUNDS; round++) {
+        synchronizeThreads();
+
+        verifyAllAllocations();
+
+        synchronizeThreads();
+
+        synchronizeThreads();
+
+        verifyAllAllocations();
+
+        synchronizeThreads();
+
+        synchronizeThreads();
+    }
+
+    for (size_t index = 0; index < THREAD_COUNT; index++) {
+        assert(pthread_join(threads[index], NULL) == 0);
+    }
+
+    assert(pthread_barrier_destroy(&barrier) == 0);
+
+    for (size_t index = 0; index < SLOT_COUNT; index++) {
+        assert(slots[index].ptr == NULL);
+    }
+
+    assert(validateHeap());
+
+    puts("Concurrent randomized allocation: PASS");
+    puts("Concurrent calloc: PASS");
+    puts("Concurrent aligned allocation: PASS");
+    puts("Cross-thread realloc: PASS");
+    puts("Realloc growth and shrinking: PASS");
+    puts("Failed realloc preservation: PASS");
+    puts("Cross-thread deallocation: PASS");
+    puts("Errno preservation: PASS");
+    puts("Non-overlapping allocations: PASS");
+    puts("Live data integrity: PASS");
+    puts("Synchronized heap validation: PASS");
+    puts("All test-owned allocations released: PASS");
+    puts("Final heap integrity: PASS");
+
+    printf("\nThreads: %d\n", THREAD_COUNT);
+    printf("Rounds: %d\n", ROUNDS);
+    printf("Primary allocations: %d\n", SLOT_COUNT * ROUNDS);
+    printf("Cross-thread reallocations: %d\n", SLOT_COUNT * ROUNDS);
+    printf("Cross-thread deallocations: %d\n", SLOT_COUNT * ROUNDS);
+    printf("Full allocation inspection points: %d\n", ROUNDS * 2);
+
+    return 0;
+}
