@@ -269,3 +269,9 @@ $(BUILD_DIR)/concurrent_tsan_debug: $(TSAN_DEPS) | $(BUILD_DIR)
 verify-tsan: $(BUILD_DIR)/concurrent_tsan_release $(BUILD_DIR)/concurrent_tsan_debug
 	TSAN_OPTIONS=halt_on_error=1 timeout 180s ./$(BUILD_DIR)/concurrent_tsan_release
 	TSAN_OPTIONS=halt_on_error=1 timeout 180s ./$(BUILD_DIR)/concurrent_tsan_debug
+
+# Real-world application compatibility verification.
+.PHONY: verify-applications
+
+verify-applications: release debug
+	python3 verification/application_compatibility.py
