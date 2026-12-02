@@ -111,6 +111,7 @@ HMM_INTERNAL void removeFreeBlock(block *target);
 HMM_INTERNAL block *findFirstFit(size_t size);
 
 HMM_INTERNAL block *growHeap(size_t size);
+HMM_INTERNAL bool extendAllocatedTail(block *current, size_t requiredSize);
 HMM_INTERNAL void trimHeap(void);
 
 HMM_INTERNAL block *findPhysicalBlockByPayload(const void *payload);

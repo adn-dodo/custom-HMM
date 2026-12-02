@@ -182,21 +182,49 @@ static bool tryExpandInPlace(block *current, size_t requested)
         return false;
     }
 
+    if (requiredSize < MIN_PAYLOAD_SIZE) {
+        requiredSize = MIN_PAYLOAD_SIZE;
+    }
+
     block *next = getNextPhysicalBlock(current);
 
-    if (next == NULL || !isBlockFree(next)) {
-        return false;
+    /*
+     * Case 1: the allocated block is already
+     * at the program break.
+     */
+    if (next == NULL) {
+        if (!extendAllocatedTail(current, requiredSize)) {
+            return false;
+        }
+    } else {
+        /*
+         * Case 2: expand into a free successor.
+         */
+        if (!isBlockFree(next)) {
+            return false;
+        }
+
+        size_t combinedSize = getBlockSize(current) + HEADER_SIZE + getBlockSize(next);
+
+        if (combinedSize < requiredSize) {
+            /*
+             * Only a trailing free block can be
+             * extended directly.
+             */
+            if (next != heapState.lastPhysicalBlock) {
+                return false;
+            }
+
+            size_t requiredNeighborSize = requiredSize - getBlockSize(current) - HEADER_SIZE;
+
+            if (growHeap(requiredNeighborSize) == NULL) {
+                return false;
+            }
+        }
+
+        removeFreeBlock(next);
+        mergePhysicalBlocks(current, next);
     }
-
-    size_t combinedSize = getBlockSize(current) + HEADER_SIZE + getBlockSize(next);
-
-    if (combinedSize < requiredSize) {
-        return false;
-    }
-
-    removeFreeBlock(next);
-
-    mergePhysicalBlocks(current, next);
 
     splitBlock(current, requiredSize);
 

@@ -155,6 +155,47 @@ block *growHeap(size_t size)
     return newBlock;
 }
 
+bool extendAllocatedTail(block *current, size_t requiredSize)
+{
+    validateHeapTail();
+
+    if (current != heapState.lastPhysicalBlock || isBlockFree(current)) {
+        return false;
+    }
+
+    size_t currentSize = getBlockSize(current);
+
+    if (requiredSize <= currentSize) {
+        return true;
+    }
+
+    size_t required = requiredSize - currentSize;
+
+    size_t chunks = required / HEAP_CHUNK_SIZE;
+
+    if (required % HEAP_CHUNK_SIZE != 0) {
+        chunks++;
+    }
+
+    if (chunks > (size_t)INTPTR_MAX / HEAP_CHUNK_SIZE) {
+        return false;
+    }
+
+    size_t growthSize = chunks * HEAP_CHUNK_SIZE;
+
+    if (growthSize > SIZE_MAX - currentSize) {
+        return false;
+    }
+
+    if (increaseProgramBreak(growthSize) == NULL) {
+        return false;
+    }
+
+    setBlockSize(current, currentSize + growthSize);
+
+    return true;
+}
+
 void trimHeap(void)
 {
     validateHeapTail();
