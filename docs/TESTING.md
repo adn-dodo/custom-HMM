@@ -124,7 +124,3 @@ The original nine scenarios passed with eleven injected failures per profile. Th
 - `benchmarks/libc_comparison.c` and `benchmarks/compare_libc.py`: one executable, native vs preloaded release, three workload distributions × five runs; compare latencies and workload time. Process RSS is not allocator-only footprint. All 30 recorded runs passed.
 
 These are relevant historical experiments. Keep them separate from pass/fail qualification; organize benchmark source files and reproduction commands consistently after checking references in existing result reports. Preserve raw data; do not regenerate or replace historic measurements merely to normalize formatting.
-
-## Remaining test-quality work
-
-- Preserve the distinction between smoke, focused, stress, sanitizer, compatibility and performance tests. Do not delete a test simply because a different suite exercises the same API.
