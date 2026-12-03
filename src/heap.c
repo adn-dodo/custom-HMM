@@ -97,17 +97,36 @@ static void validateHeapTail(void)
     reportHeapError(message, sizeof(message) - 1);
 }
 
+/* Round growth to whole chunks without overflowing the sbrk argument. */
+static size_t roundHeapGrowth(size_t required)
+{
+    size_t chunks = required / HEAP_CHUNK_SIZE;
+    if (required % HEAP_CHUNK_SIZE != 0) {
+        chunks++;
+    }
+
+    if (chunks > (size_t)INTPTR_MAX / HEAP_CHUNK_SIZE) {
+        return 0;
+    }
+
+    return chunks * HEAP_CHUNK_SIZE;
+}
+
 block *growHeap(size_t size)
 {
     validateHeapTail();
+    block *last = heapState.lastPhysicalBlock;
+    bool extendFreeTail = last != NULL && isBlockFree(last);
+    size_t oldTailSize = 0;
     size_t required;
 
-    if (heapState.lastPhysicalBlock != NULL && isBlockFree(heapState.lastPhysicalBlock)) {
-        if (getBlockSize(heapState.lastPhysicalBlock) >= size) {
-            return heapState.lastPhysicalBlock;
+    if (extendFreeTail) {
+        oldTailSize = getBlockSize(last);
+        if (oldTailSize >= size) {
+            return last;
         }
 
-        required = size - getBlockSize(heapState.lastPhysicalBlock);
+        required = size - oldTailSize;
     } else {
         if (size > (size_t)INTPTR_MAX - HEADER_SIZE) {
             return NULL;
@@ -116,21 +135,13 @@ block *growHeap(size_t size)
         required = size + HEADER_SIZE;
     }
 
-    size_t chunks = required / HEAP_CHUNK_SIZE;
-    if (required % HEAP_CHUNK_SIZE != 0) {
-        chunks++;
-    }
-
-    if (chunks > (size_t)INTPTR_MAX / HEAP_CHUNK_SIZE) {
+    size_t growthSize = roundHeapGrowth(required);
+    if (growthSize == 0) {
         return NULL;
     }
 
-    size_t growthSize = chunks * HEAP_CHUNK_SIZE;
-    size_t oldTailSize = 0;
-
-    if (heapState.lastPhysicalBlock != NULL && isBlockFree(heapState.lastPhysicalBlock)) {
-        checkFreePayload(heapState.lastPhysicalBlock);
-        oldTailSize = getBlockSize(heapState.lastPhysicalBlock);
+    if (extendFreeTail) {
+        checkFreePayload(last);
     }
 
     unsigned char *start = increaseProgramBreak(growthSize);
@@ -138,11 +149,10 @@ block *growHeap(size_t size)
         return NULL;
     }
 
-    if (heapState.lastPhysicalBlock != NULL && isBlockFree(heapState.lastPhysicalBlock)) {
-        setBlockSize(heapState.lastPhysicalBlock,
-                     getBlockSize(heapState.lastPhysicalBlock) + (growthSize));
-        poisonFreePayloadFrom(heapState.lastPhysicalBlock, oldTailSize);
-        return heapState.lastPhysicalBlock;
+    if (extendFreeTail) {
+        setBlockSize(last, oldTailSize + growthSize);
+        poisonFreePayloadFrom(last, oldTailSize);
+        return last;
     }
 
     block *newBlock = (block *)start;
@@ -169,21 +179,9 @@ bool extendAllocatedTail(block *current, size_t requiredSize)
         return true;
     }
 
-    size_t required = requiredSize - currentSize;
+    size_t growthSize = roundHeapGrowth(requiredSize - currentSize);
 
-    size_t chunks = required / HEAP_CHUNK_SIZE;
-
-    if (required % HEAP_CHUNK_SIZE != 0) {
-        chunks++;
-    }
-
-    if (chunks > (size_t)INTPTR_MAX / HEAP_CHUNK_SIZE) {
-        return false;
-    }
-
-    size_t growthSize = chunks * HEAP_CHUNK_SIZE;
-
-    if (growthSize > SIZE_MAX - currentSize) {
+    if (growthSize == 0 || growthSize > SIZE_MAX - currentSize) {
         return false;
     }
 
@@ -200,12 +198,12 @@ void trimHeap(void)
 {
     validateHeapTail();
 
-    if (heapState.lastPhysicalBlock != NULL && isBlockFree(heapState.lastPhysicalBlock)) {
-        checkFreePayload(heapState.lastPhysicalBlock);
-    }
-    if (heapState.lastPhysicalBlock == NULL || !isBlockFree(heapState.lastPhysicalBlock)) {
+    block *last = heapState.lastPhysicalBlock;
+    if (last == NULL || !isBlockFree(last)) {
         return;
     }
+
+    checkFreePayload(last);
 
     void *currentBreak = sbrk(0);
     if (currentBreak == (void *)-1 || currentBreak != heapState.programBreak) {
@@ -213,14 +211,13 @@ void trimHeap(void)
     }
 
     // Everything is free: return the entire arena, including alignment padding.
-    if (heapState.lastPhysicalBlock->previousPhysical == NULL) {
+    if (last->previousPhysical == NULL) {
         size_t released =
             (uintptr_t)heapState.programBreak - (uintptr_t)heapState.initialProgramBreak;
         if (released > (size_t)INTPTR_MAX) {
             return;
         }
 
-        block *last = heapState.lastPhysicalBlock;
         removeFreeBlock(last);
         if (sbrk(-((intptr_t)released)) == (void *)-1) {
             insertFreeBlockAtFront(last);
@@ -237,7 +234,7 @@ void trimHeap(void)
         return;
     }
     // Release complete chunks, retaining a valid trailing free block if needed.
-    size_t total = HEADER_SIZE + getBlockSize(heapState.lastPhysicalBlock);
+    size_t total = HEADER_SIZE + getBlockSize(last);
     if (total < TRIM_THRESHOLD) {
         return;
     }
@@ -254,7 +251,6 @@ void trimHeap(void)
         return;
     }
 
-    block *last = heapState.lastPhysicalBlock;
     block *previous = last->previousPhysical;
 
     if (remaining == 0) {
@@ -273,7 +269,7 @@ void trimHeap(void)
     if (remaining == 0) {
         heapState.lastPhysicalBlock = previous;
     } else {
-        setBlockSize(heapState.lastPhysicalBlock, remaining - HEADER_SIZE);
+        setBlockSize(last, remaining - HEADER_SIZE);
     }
 
     heapState.programBreak -= released;

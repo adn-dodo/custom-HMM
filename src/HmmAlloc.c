@@ -1,9 +1,3 @@
-/*
-    File : allocUnlocked.c
-    Desc : Heap Memory Manager allocation functions
-*/
-
-#include "Hmm.h"
 #include "hmmInternal.h"
 #include <stdint.h>
 #include <string.h>
@@ -17,9 +11,31 @@ static size_t alignSize(size_t size)
     return ((size + ALIGNMENT - 1) / ALIGNMENT) * ALIGNMENT;
 }
 
+/* Zero denotes a zero-size request or an unrepresentable payload. */
+static size_t requiredPayloadSize(size_t requested)
+{
+    if (requested == 0) {
+        return 0;
+    }
+
+    size_t size = alignSize(getGuardedAllocationSize(requested));
+    if (size == 0) {
+        return 0;
+    }
+
+    return size < MIN_PAYLOAD_SIZE ? MIN_PAYLOAD_SIZE : size;
+}
+
+static bool canSplitBlock(const block *current, size_t size)
+{
+    size_t capacity = getBlockSize(current);
+
+    return size <= capacity && capacity - size >= HEADER_SIZE + MIN_PAYLOAD_SIZE;
+}
+
 static void splitBlock(block *current, size_t size)
 {
-    if (getBlockSize(current) - size < HEADER_SIZE + MIN_PAYLOAD_SIZE) {
+    if (!canSplitBlock(current, size)) {
         return;
     }
 
@@ -42,38 +58,38 @@ static void splitBlock(block *current, size_t size)
     insertFreeBlockAtFront(remaining);
 }
 
+static block *findOrGrowFreeBlock(size_t size)
+{
+    block *current = findFirstFit(size);
+
+    return current != NULL ? current : growHeap(size);
+}
+
+/* The chosen block has already been removed from the free list. */
+static void *finishAllocation(block *current, size_t requiredSize, size_t requested)
+{
+    splitBlock(current, requiredSize);
+    markBlockAllocated(current);
+    writeAllocationGuard(current, requested);
+
+    return blockToPayload(current);
+}
+
 void *allocUnlocked(size_t size)
 {
-    if (size == 0) {
-        return NULL;
-    }
-
-    size_t requiredSize = getGuardedAllocationSize(size);
-    size_t alignedSize = alignSize(requiredSize);
+    size_t alignedSize = requiredPayloadSize(size);
     if (alignedSize == 0) {
         return NULL;
     }
 
-    if (alignedSize < MIN_PAYLOAD_SIZE) {
-        alignedSize = MIN_PAYLOAD_SIZE;
-    }
-
-    block *current = findFirstFit(alignedSize);
-
-    if (current == NULL) {
-        current = growHeap(alignedSize);
-    }
+    block *current = findOrGrowFreeBlock(alignedSize);
 
     if (current == NULL) {
         return NULL;
     }
 
     removeFreeBlock(current);
-    splitBlock(current, alignedSize);
-    markBlockAllocated(current);
-    writeAllocationGuard(current, size);
-
-    return blockToPayload(current);
+    return finishAllocation(current, alignedSize, size);
 }
 
 void *alignedAllocUnlocked(size_t alignment, size_t size)
@@ -86,15 +102,9 @@ void *alignedAllocUnlocked(size_t alignment, size_t size)
         return allocUnlocked(size);
     }
 
-    size_t requiredSize = getGuardedAllocationSize(size);
-    size_t alignedSize = alignSize(requiredSize);
-
+    size_t alignedSize = requiredPayloadSize(size);
     if (alignedSize == 0) {
         return NULL;
-    }
-
-    if (alignedSize < MIN_PAYLOAD_SIZE) {
-        alignedSize = MIN_PAYLOAD_SIZE;
     }
 
     const size_t minimumBlockSize = HEADER_SIZE + MIN_PAYLOAD_SIZE;
@@ -115,11 +125,7 @@ void *alignedAllocUnlocked(size_t alignment, size_t size)
 
     size_t searchSize = alignedSize + extra;
 
-    block *current = findFirstFit(searchSize);
-
-    if (current == NULL) {
-        current = growHeap(searchSize);
-    }
+    block *current = findOrGrowFreeBlock(searchSize);
 
     if (current == NULL) {
         return NULL;
@@ -150,12 +156,7 @@ void *alignedAllocUnlocked(size_t alignment, size_t size)
         insertFreeBlockAtFront(prefix);
     }
 
-    splitBlock(current, alignedSize);
-
-    markBlockAllocated(current);
-    writeAllocationGuard(current, size);
-
-    return blockToPayload(current);
+    return finishAllocation(current, alignedSize, size);
 }
 
 void *callocUnlocked(size_t nmemb, size_t size)
@@ -176,14 +177,9 @@ void *callocUnlocked(size_t nmemb, size_t size)
 
 static bool tryExpandInPlace(block *current, size_t requested)
 {
-    size_t requiredSize = alignSize(getGuardedAllocationSize(requested));
-
+    size_t requiredSize = requiredPayloadSize(requested);
     if (requiredSize == 0) {
         return false;
-    }
-
-    if (requiredSize < MIN_PAYLOAD_SIZE) {
-        requiredSize = MIN_PAYLOAD_SIZE;
     }
 
     block *next = getNextPhysicalBlock(current);
@@ -235,17 +231,10 @@ static bool tryExpandInPlace(block *current, size_t requested)
 
 static void shrinkInPlace(block *current, size_t requested)
 {
-    size_t requiredSize = alignSize(getGuardedAllocationSize(requested));
+    size_t requiredSize = requiredPayloadSize(requested);
 
-    if (requiredSize < MIN_PAYLOAD_SIZE) {
-        requiredSize = MIN_PAYLOAD_SIZE;
-    }
-
-    /*
-     * Avoid creating a remainder too small to
-     * represent a valid free block.
-     */
-    if (getBlockSize(current) - requiredSize < HEADER_SIZE + MIN_PAYLOAD_SIZE) {
+    /* Avoid creating a remainder too small to represent a valid free block. */
+    if (!canSplitBlock(current, requiredSize)) {
         writeAllocationGuard(current, requested);
         return;
     }

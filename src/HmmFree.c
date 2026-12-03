@@ -1,9 +1,3 @@
-/*
-    File : freeUnlocked.c
-    Desc : Heap Memory Manager free function
-*/
-
-#include "Hmm.h"
 #include "hmmInternal.h"
 
 void mergePhysicalBlocks(block *left, block *right)

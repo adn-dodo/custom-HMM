@@ -170,34 +170,22 @@ bool validateHeap(void)
 
     /* Validate the entire physical block chain. */
     while (address < end) {
-        if (end - address < HEADER_SIZE + MIN_PAYLOAD_SIZE) {
+        if (!hasValidBlockLayout(address, end)) {
             return false;
         }
 
         block *current = (block *)address;
         size_t size = getBlockSize(current);
 
-        if (size < MIN_PAYLOAD_SIZE || size > end - address - HEADER_SIZE) {
-            return false;
-        }
-
-        if (current->sizeAndFlags & (BLOCK_FLAG_MASK & ~BLOCK_FREE_FLAG)) {
-            return false;
-        }
-
         if (current->previousPhysical != previous) {
             return false;
         }
 
         size_t offset;
-
-        if (!getBlockOffset(current, &offset) || !isRegisteredBlockOffset(offset)) {
-            return false;
-        }
-
         bool indexedAllocated;
 
-        if (!getBlockIndexAllocationState(offset, &indexedAllocated) ||
+        if (!getBlockOffset(current, &offset) ||
+            !getBlockIndexAllocationState(offset, &indexedAllocated) ||
             indexedAllocated != !isBlockFree(current)) {
             return false;
         }
@@ -333,16 +321,12 @@ static block *findIndexedHeader(uintptr_t address, uintptr_t end)
 {
     block *current = (block *)address;
     size_t offset;
-
-    if (!getBlockOffset(current, &offset) || !isRegisteredBlockOffset(offset) ||
-        !hasValidBlockLayout(address, end)) {
-        return NULL;
-    }
-
     bool indexedAllocated;
 
-    if (!getBlockIndexAllocationState(offset, &indexedAllocated) ||
-        indexedAllocated != !isBlockFree(current)) {
+    /* Establish index membership before reading an untrusted header. */
+    if (!getBlockOffset(current, &offset) ||
+        !getBlockIndexAllocationState(offset, &indexedAllocated) ||
+        !hasValidBlockLayout(address, end) || indexedAllocated != !isBlockFree(current)) {
         return NULL;
     }
 

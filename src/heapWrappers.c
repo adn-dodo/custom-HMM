@@ -7,9 +7,7 @@
     Desc : Wrappers for all the needed functions in the heap functions family
 */
 
-#include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #include <unistd.h>
 
 #include "Hmm.h"
@@ -32,11 +30,7 @@ void *malloc(size_t size)
 
 void free(void *ptr)
 {
-    int savedErrno = errno;
-
     HmmFree(ptr);
-
-    errno = savedErrno;
 }
 
 void *calloc(size_t nmemb, size_t size)
