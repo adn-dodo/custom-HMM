@@ -140,11 +140,12 @@ with tempfile.TemporaryDirectory() as temporary:
 
 output = RESULTS / "raw-results.csv"
 
-with output.open("w") as file:
+with output.open("w", newline="") as file:
 
     writer = csv.DictWriter(
         file,
-        fieldnames=list(results[0])
+        fieldnames=list(results[0]),
+        lineterminator="\n"
     )
 
     writer.writeheader()
