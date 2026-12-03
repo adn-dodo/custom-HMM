@@ -29,12 +29,8 @@ ALLOCATION_GUARD_APP := $(BUILD_DIR)/allocation_guard
 FREE_POISON_APP := $(BUILD_DIR)/free_poison
 THREAD_TEST_APP := $(BUILD_DIR)/thread_safety
 THREAD_DEBUG_APP := $(BUILD_DIR)/thread_safety_debug
-REALLOC_GROWTH_APP := $(BUILD_DIR)/realloc_growth
-REALLOC_GROWTH_DEBUG_APP := $(BUILD_DIR)/realloc_growth_debug
-REALLOC_SHRINK_APP := $(BUILD_DIR)/realloc_shrink
-REALLOC_SHRINK_DEBUG_APP := $(BUILD_DIR)/realloc_shrink_debug
-REALLOC_TAIL_APP := $(BUILD_DIR)/realloc_tail
-REALLOC_TAIL_DEBUG_APP := $(BUILD_DIR)/realloc_tail_debug
+REALLOC_APP := $(BUILD_DIR)/realloc_scenarios
+REALLOC_DEBUG_APP := $(BUILD_DIR)/realloc_scenarios_debug
 SYSTEM_FAILURE_APP := $(BUILD_DIR)/system_call_failures_release
 SYSTEM_FAILURE_DEBUG_APP := $(BUILD_DIR)/system_call_failures_debug
 PERFORMANCE_APP := $(BUILD_DIR)/performance_benchmark
@@ -45,7 +41,7 @@ CFLAGS := -Wall -Wextra -g -fPIC
 
 .PHONY: all static_lib shared_lib test verify benchmark performance clean
 
-all: static_lib test
+all: static_lib $(TEST_APP)
 
 static_lib: $(LIB)
 
@@ -58,26 +54,23 @@ $(SHARED_LIB): $(OBJS) | $(LIB_DIR)
 	$(CC) -pthread -shared -o $@ $^
 
 test: $(TEST_APP)
+	timeout 60s ./$(TEST_APP)
 
-verify: $(VERIFY_APP) $(COMPACT_TEST_APP) $(HEAP_INTEGRITY_APP) $(BLOCK_INDEX_APP) $(BLOCK_INDEX_LIFECYCLE_APP) $(INDEXED_LOOKUP_APP) $(PROTECTION_FAILURES_APP) $(ALLOCATION_STATE_APP) $(ALLOCATION_GUARD_APP) $(FREE_POISON_APP) $(THREAD_TEST_APP) $(THREAD_DEBUG_APP) $(REALLOC_GROWTH_APP) $(REALLOC_GROWTH_DEBUG_APP) $(REALLOC_SHRINK_APP) $(REALLOC_SHRINK_DEBUG_APP) $(REALLOC_TAIL_APP) $(REALLOC_TAIL_DEBUG_APP) $(SYSTEM_FAILURE_APP) $(SYSTEM_FAILURE_DEBUG_APP)
+verify: $(VERIFY_APP) $(COMPACT_TEST_APP) $(HEAP_INTEGRITY_APP) $(BLOCK_INDEX_APP) $(BLOCK_INDEX_LIFECYCLE_APP) $(INDEXED_LOOKUP_APP) $(PROTECTION_FAILURES_APP) $(ALLOCATION_STATE_APP) $(ALLOCATION_GUARD_APP) $(FREE_POISON_APP) $(THREAD_TEST_APP) $(THREAD_DEBUG_APP) $(REALLOC_APP) $(REALLOC_DEBUG_APP) $(SYSTEM_FAILURE_APP) $(SYSTEM_FAILURE_DEBUG_APP)
 	./$(VERIFY_APP)
 	./$(COMPACT_TEST_APP)
 	./$(HEAP_INTEGRITY_APP)
 	./$(BLOCK_INDEX_APP)
 	./$(BLOCK_INDEX_LIFECYCLE_APP)
 	./$(INDEXED_LOOKUP_APP)
-	./$(PROTECTION_FAILURES_APP)
+	timeout 60s ./$(PROTECTION_FAILURES_APP)
 	./$(ALLOCATION_STATE_APP)
-	./$(ALLOCATION_GUARD_APP)
-	./$(FREE_POISON_APP)
+	timeout 60s ./$(ALLOCATION_GUARD_APP)
+	timeout 60s ./$(FREE_POISON_APP)
 	timeout 60s ./$(THREAD_TEST_APP)
 	timeout 60s ./$(THREAD_DEBUG_APP)
-	./$(REALLOC_GROWTH_APP)
-	./$(REALLOC_GROWTH_DEBUG_APP)
-	./$(REALLOC_SHRINK_APP)
-	./$(REALLOC_SHRINK_DEBUG_APP)
-	./$(REALLOC_TAIL_APP)
-	./$(REALLOC_TAIL_DEBUG_APP)
+	./$(REALLOC_APP)
+	./$(REALLOC_DEBUG_APP)
 	timeout 60s ./$(SYSTEM_FAILURE_APP)
 	timeout 60s ./$(SYSTEM_FAILURE_DEBUG_APP)
 
@@ -91,10 +84,10 @@ $(BENCHMARK_APP): verification/memory_benchmark.c $(CORE_SRCS) $(wildcard $(INC_
 	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/memory_benchmark.c $(CORE_SRCS)
 
 $(VERIFY_APP): verification/break_patterns.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
-	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -std=c11 -O0 -o $@ verification/break_patterns.c $(CORE_SRCS)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -std=c11 -O0 -UNDEBUG -o $@ verification/break_patterns.c $(CORE_SRCS)
 
 $(TEST_APP): $(OBJS) $(wildcard $(TEST_DIR)/*.c) | $(BUILD_DIR)
-	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -o $@ $(wildcard $(TEST_DIR)/*.c) $(OBJS)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -UNDEBUG -fno-builtin -o $@ $(wildcard $(TEST_DIR)/*.c) $(OBJS)
 
 $(OBJ_DIR)/%.o: $(SRC_DIR)/%.c | $(OBJ_DIR) $(DEP_DIR)
 	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -MMD -MP -MF $(DEP_DIR)/$*.d -c $< -o $@
@@ -121,7 +114,7 @@ performance: $(PERFORMANCE_APP)
 $(INDEXED_LOOKUP_APP): verification/indexed_lookup.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
 	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/indexed_lookup.c $(CORE_SRCS)
 
-$(PROTECTION_FAILURES_APP): verification/protection_failures.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
+$(PROTECTION_FAILURES_APP): verification/protection_failures.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) verification/expect_abort.h | $(BUILD_DIR)
 	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/protection_failures.c $(CORE_SRCS)
 
 $(PERFORMANCE_APP): verification/performance_benchmark.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
@@ -130,10 +123,10 @@ $(PERFORMANCE_APP): verification/performance_benchmark.c $(CORE_SRCS) $(wildcard
 $(ALLOCATION_STATE_APP): verification/allocation_state.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
 	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/allocation_state.c $(CORE_SRCS)
 
-$(ALLOCATION_GUARD_APP): verification/allocation_guard.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
+$(ALLOCATION_GUARD_APP): verification/allocation_guard.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) verification/expect_abort.h | $(BUILD_DIR)
 	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -DHMM_ENABLE_CANARIES=1 -o $@ verification/allocation_guard.c $(CORE_SRCS)
 
-$(FREE_POISON_APP): verification/free_poison.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
+$(FREE_POISON_APP): verification/free_poison.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) verification/expect_abort.h | $(BUILD_DIR)
 	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -DHMM_ENABLE_CANARIES=1 -DHMM_ENABLE_POISON=1 -o $@ verification/free_poison.c $(CORE_SRCS)
 
 # Independent allocator build profiles.
@@ -171,29 +164,11 @@ verify-libc: release debug $(LIBC_VERIFY_APPS)
 	    done; \
 	done
 
-$(REALLOC_GROWTH_APP): verification/realloc_growth.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
-	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -Isrc -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/realloc_growth.c $(CORE_SRCS)
+$(SYSTEM_FAILURE_APP): verification/system_call_failures.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) verification/expect_abort.h | $(BUILD_DIR)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -Isrc -std=c11 -O2 -Werror -UNDEBUG -o $@ $< $(CORE_SRCS) -Wl,--wrap=sbrk -Wl,--wrap=mmap -Wl,--wrap=munmap
 
-$(REALLOC_GROWTH_DEBUG_APP): verification/realloc_growth.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
-	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -Isrc -std=c11 -O2 -Werror -UNDEBUG -DHMM_ENABLE_CANARIES=1 -DHMM_ENABLE_POISON=1 -o $@ verification/realloc_growth.c $(CORE_SRCS)
-
-$(REALLOC_SHRINK_APP): verification/realloc_shrink.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
-	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -Isrc -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/realloc_shrink.c $(CORE_SRCS)
-
-$(REALLOC_SHRINK_DEBUG_APP): verification/realloc_shrink.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
-	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -Isrc -std=c11 -O2 -Werror -UNDEBUG -DHMM_ENABLE_CANARIES=1 -DHMM_ENABLE_POISON=1 -o $@ verification/realloc_shrink.c $(CORE_SRCS)
-
-$(REALLOC_TAIL_APP): verification/realloc_tail.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
-	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -Isrc -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/realloc_tail.c $(CORE_SRCS)
-
-$(REALLOC_TAIL_DEBUG_APP): verification/realloc_tail.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
-	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -Isrc -std=c11 -O2 -Werror -UNDEBUG -DHMM_ENABLE_CANARIES=1 -DHMM_ENABLE_POISON=1 -o $@ verification/realloc_tail.c $(CORE_SRCS)
-
-$(SYSTEM_FAILURE_APP): verification/system_call_failures.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
-	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -Isrc -std=c11 -O2 -Werror -UNDEBUG -o $@ $< $(CORE_SRCS) -Wl,--wrap=sbrk -Wl,--wrap=mmap
-
-$(SYSTEM_FAILURE_DEBUG_APP): verification/system_call_failures.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
-	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -Isrc -std=c11 -O0 -Werror -UNDEBUG -DHMM_ENABLE_CANARIES=1 -DHMM_ENABLE_POISON=1 -o $@ $< $(CORE_SRCS) -Wl,--wrap=sbrk -Wl,--wrap=mmap
+$(SYSTEM_FAILURE_DEBUG_APP): verification/system_call_failures.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) verification/expect_abort.h | $(BUILD_DIR)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -Isrc -std=c11 -O0 -Werror -UNDEBUG -DHMM_ENABLE_CANARIES=1 -DHMM_ENABLE_POISON=1 -o $@ $< $(CORE_SRCS) -Wl,--wrap=sbrk -Wl,--wrap=mmap -Wl,--wrap=munmap
 
 # Extended randomized correctness verification.
 .PHONY: verify-stress verify-ubsan
@@ -275,3 +250,9 @@ verify-tsan: $(BUILD_DIR)/concurrent_tsan_release $(BUILD_DIR)/concurrent_tsan_d
 
 verify-applications: release debug
 	python3 verification/application_compatibility.py
+
+$(REALLOC_APP): verification/realloc_scenarios.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -Isrc -std=c11 -O2 -Werror -UNDEBUG -o $@ $< $(CORE_SRCS)
+
+$(REALLOC_DEBUG_APP): verification/realloc_scenarios.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -Isrc -std=c11 -O2 -Werror -UNDEBUG -DHMM_ENABLE_CANARIES=1 -DHMM_ENABLE_POISON=1 -o $@ $< $(CORE_SRCS)

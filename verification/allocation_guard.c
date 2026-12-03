@@ -1,16 +1,15 @@
 #define _DEFAULT_SOURCE
 
 #include <assert.h>
-#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/resource.h>
-#include <sys/wait.h>
 #include <unistd.h>
 
 #include "Hmm.h"
 #include "hmmInternal.h"
+#include "expect_abort.h"
 
 #if !HMM_ENABLE_CANARIES
 #error "This test requires canary protection"
@@ -61,22 +60,14 @@ static void corruptAllocation(TestCase scenario)
     }
 }
 
+static void runAbortScenario(int scenario)
+{
+    corruptAllocation((TestCase)scenario);
+}
+
 static void expectAbort(TestCase scenario)
 {
-    pid_t child = fork();
-
-    assert(child >= 0);
-
-    if (child == 0) {
-        corruptAllocation(scenario);
-        _exit(1);
-    }
-
-    int status;
-
-    assert(waitpid(child, &status, 0) == child);
-    assert(WIFSIGNALED(status));
-    assert(WTERMSIG(status) == SIGABRT);
+    expectHeapAbort(runAbortScenario, scenario, "HMM: allocation guard corruption detected\n");
 }
 
 static void testNormalOperations(void)

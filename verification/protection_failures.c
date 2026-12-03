@@ -1,15 +1,14 @@
 #define _DEFAULT_SOURCE
 
 #include <assert.h>
-#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <sys/resource.h>
-#include <sys/wait.h>
 #include <unistd.h>
 
 #include "Hmm.h"
 #include "hmmInternal.h"
+#include "expect_abort.h"
 
 typedef enum {
     FOREIGN_POINTER,
@@ -181,24 +180,24 @@ static void runScenario(TestCase scenario)
     }
 }
 
+static void runAbortScenario(int scenario)
+{
+    runScenario((TestCase)scenario);
+}
+
 static void expectAbort(TestCase scenario)
 {
-    pid_t child = fork();
+    const char *expected = "HMM: invalid pointer or corrupted heap\n";
 
-    assert(child >= 0);
-
-    if (child == 0) {
-        runScenario(scenario);
-
-        /* Returning normally means protection failed. */
-        _exit(1);
+    if (scenario == DOUBLE_FREE) {
+        expected = "HMM: operation on a freed block\n";
+    } else if (scenario >= INVALID_NEXT && scenario <= CORRUPTED_UNLINK) {
+        expected = "HMM: free-list corruption detected\n";
+    } else if (scenario >= CORRUPTED_TAIL_GROW) {
+        expected = "HMM: corrupted heap tail\n";
     }
 
-    int status;
-
-    assert(waitpid(child, &status, 0) == child);
-    assert(WIFSIGNALED(status));
-    assert(WTERMSIG(status) == SIGABRT);
+    expectHeapAbort(runAbortScenario, scenario, expected);
 }
 
 int main(void)

@@ -7,15 +7,19 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/resource.h>
 #include <sys/types.h>
 #include <unistd.h>
 
 #include "Hmm.h"
 #include "hmmInternal.h"
+#include "expect_abort.h"
 
 static bool failPositiveSbrk;
 static bool failNegativeSbrk;
 static bool failMmap;
+static bool failNextMunmap;
+static size_t successfulUnmaps;
 
 static size_t injectedFailures;
 
@@ -46,6 +50,24 @@ void *__wrap_mmap(void *address, size_t length, int protection, int flags, int f
     }
 
     return __real_mmap(address, length, protection, flags, fd, offset);
+}
+
+int __real_munmap(void *address, size_t length);
+
+int __wrap_munmap(void *address, size_t length)
+{
+    if (failNextMunmap) {
+        failNextMunmap = false;
+        injectedFailures++;
+        errno = ENOMEM;
+        return -1;
+    }
+
+    int result = __real_munmap(address, length);
+    if (result == 0) {
+        successfulUnmaps++;
+    }
+    return result;
 }
 
 static void verifyData(const unsigned char *ptr, size_t size)
@@ -155,6 +177,55 @@ static void testBitmapExpansionFailure(void)
     HmmFree(ptr);
 
     verifyEmptyHeap(initialBreak);
+}
+
+static void testBitmapReplacementFailure(void)
+{
+    void *initialBreak = sbrk(0);
+    unsigned char *ptr = HmmAlloc(128);
+    assert(ptr != NULL);
+    memset(ptr, 0xAB, 128);
+
+    void *oldBreak = sbrk(0);
+    size_t oldCapacity = getBlockIndexCapacity();
+    size_t oldCount = getBlockIndexCount();
+    size_t previousFailures = injectedFailures;
+    size_t previousUnmaps = successfulUnmaps;
+
+    failNextMunmap = true;
+    assert(HmmAlloc(1024 * 1024) == NULL);
+
+    assert(!failNextMunmap);
+    assert(injectedFailures == previousFailures + 1);
+    assert(successfulUnmaps == previousUnmaps + 1);
+    assert(sbrk(0) == oldBreak);
+    assert(getBlockIndexCapacity() == oldCapacity);
+    assert(getBlockIndexCount() == oldCount);
+    verifyData(ptr, 128);
+    assert(validateHeap());
+
+    void *large = HmmAlloc(1024 * 1024);
+    assert(large != NULL);
+    verifyData(ptr, 128);
+    HmmFree(large);
+    HmmFree(ptr);
+    verifyEmptyHeap(initialBreak);
+}
+
+static void runBitmapCleanupFailure(int scenario)
+{
+    if (scenario == 0) {
+        /* Initial heap growth fails after the bitmap was mapped. */
+        failPositiveSbrk = true;
+        failNextMunmap = true;
+        (void)HmmAlloc(128);
+    } else {
+        /* Heap trimming succeeded, but bitmap release fails. */
+        void *ptr = HmmAlloc(128);
+        assert(ptr != NULL);
+        failNextMunmap = true;
+        HmmFree(ptr);
+    }
 }
 
 static void testAllocationGrowthFailure(void)
@@ -336,9 +407,13 @@ static void testTrailingTrimFailure(bool exactTrim)
 
 int main(void)
 {
+    struct rlimit limit = {0, 0};
+    assert(setrlimit(RLIMIT_CORE, &limit) == 0);
+
     testInitialMmapFailure();
     testInitialSbrkFailure();
     testBitmapExpansionFailure();
+    testBitmapReplacementFailure();
     testAllocationGrowthFailure();
 
     testReallocGrowthFailure(true);
@@ -349,6 +424,14 @@ int main(void)
     testTrailingTrimFailure(true);
     testTrailingTrimFailure(false);
 
+    expectHeapAbort(runBitmapCleanupFailure, 0,
+                    "HMM: block index inconsistency detected\n");
+    expectHeapAbort(runBitmapCleanupFailure, 1,
+                    "HMM: block index inconsistency detected\n");
+
+    puts("Bitmap replacement munmap failure: PASS");
+    puts("Initial growth rollback munmap failure: PASS");
+    puts("Final trim munmap failure: PASS");
     puts("Initial mmap failure: PASS");
     puts("Initial sbrk failure: PASS");
     puts("Bitmap expansion failure: PASS");
@@ -362,7 +445,7 @@ int main(void)
     puts("Heap and bitmap integrity: PASS");
     puts("Complete heap release: PASS");
 
-    printf("Injected failures: %zu\n", injectedFailures);
+    printf("Injected failures in parent: %zu\n", injectedFailures);
 
     return 0;
 }

@@ -1,6 +1,7 @@
 #define _DEFAULT_SOURCE
 
-#include <assert.h>
+#include <inttypes.h>
+#include <stdlib.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -12,6 +13,21 @@
 #define SLOT_COUNT 128
 #define OPERATIONS 50000
 #define CHECK_INTERVAL 128
+
+static uint32_t currentSeed;
+static size_t currentOperation;
+static size_t currentSlot;
+static const char *currentPhase = "setup";
+
+static _Noreturn void failCheck(const char *expression, int line)
+{
+    fprintf(stderr,
+            "Stress failure: seed=%" PRIu32 " operation=%zu slot=%zu phase=%s line=%d: %s\n",
+            currentSeed, currentOperation, currentSlot, currentPhase, line, expression);
+    abort();
+}
+
+#define CHECK(expression) ((expression) ? (void)0 : failCheck(#expression, __LINE__))
 
 typedef struct {
     unsigned char *ptr;
@@ -64,7 +80,7 @@ static void fillAllocation(Allocation *allocation)
 static void verifyData(const Allocation *allocation, size_t size)
 {
     for (size_t index = 0; index < size; index++) {
-        assert(allocation->ptr[index] == expectedByte(allocation, index));
+        CHECK(allocation->ptr[index] == expectedByte(allocation, index));
     }
 }
 
@@ -72,7 +88,7 @@ static void verifyNoOverlap(const Allocation *slots, size_t selected)
 {
     uintptr_t start = (uintptr_t)slots[selected].ptr;
 
-    assert(slots[selected].size <= UINTPTR_MAX - start);
+    CHECK(slots[selected].size <= UINTPTR_MAX - start);
 
     uintptr_t end = start + slots[selected].size;
 
@@ -83,24 +99,25 @@ static void verifyNoOverlap(const Allocation *slots, size_t selected)
 
         uintptr_t otherStart = (uintptr_t)slots[index].ptr;
 
-        assert(slots[index].size <= UINTPTR_MAX - otherStart);
+        CHECK(slots[index].size <= UINTPTR_MAX - otherStart);
 
         uintptr_t otherEnd = otherStart + slots[index].size;
 
-        assert(end <= otherStart || otherEnd <= start);
+        CHECK(end <= otherStart || otherEnd <= start);
     }
 }
 
 static void verifyAll(const Allocation *slots)
 {
-    assert(validateHeap());
+    CHECK(validateHeap());
 
     for (size_t index = 0; index < SLOT_COUNT; index++) {
         if (slots[index].ptr == NULL) {
             continue;
         }
 
-        assert(hmmSize(slots[index].ptr) >= slots[index].size);
+        currentSlot = index;
+        CHECK(hmmSize(slots[index].ptr) >= slots[index].size);
 
         verifyData(&slots[index], slots[index].size);
 
@@ -122,10 +139,10 @@ static void allocateSlot(Allocation *slot, uint32_t *state)
     case 1:
         ptr = hmmCalloc(requested, 1);
 
-        assert(ptr != NULL);
+        CHECK(ptr != NULL);
 
         for (size_t index = 0; index < requested; index++) {
-            assert(ptr[index] == 0);
+            CHECK(ptr[index] == 0);
         }
 
         break;
@@ -135,16 +152,16 @@ static void allocateSlot(Allocation *slot, uint32_t *state)
 
         ptr = allocateAligned(alignment, requested);
 
-        assert(ptr != NULL);
-        assert((uintptr_t)ptr % alignment == 0);
+        CHECK(ptr != NULL);
+        CHECK((uintptr_t)ptr % alignment == 0);
 
         break;
     }
     }
 
-    assert(ptr != NULL);
-    assert((uintptr_t)ptr % ALIGNMENT == 0);
-    assert(hmmSize(ptr) >= requested);
+    CHECK(ptr != NULL);
+    CHECK((uintptr_t)ptr % ALIGNMENT == 0);
+    CHECK(hmmSize(ptr) >= requested);
 
     slot->ptr = ptr;
     slot->size = requested;
@@ -159,8 +176,8 @@ static void resizeSlot(Allocation *slot, uint32_t *state)
 
     unsigned char *resized = hmmReAlloc(slot->ptr, newSize);
 
-    assert(resized != NULL);
-    assert((uintptr_t)resized % ALIGNMENT == 0);
+    CHECK(resized != NULL);
+    CHECK((uintptr_t)resized % ALIGNMENT == 0);
 
     slot->ptr = resized;
 
@@ -168,7 +185,7 @@ static void resizeSlot(Allocation *slot, uint32_t *state)
 
     slot->size = newSize;
 
-    assert(hmmSize(resized) >= newSize);
+    CHECK(hmmSize(resized) >= newSize);
 }
 
 static void testFailedRealloc(Allocation *slot)
@@ -179,11 +196,11 @@ static void testFailedRealloc(Allocation *slot)
 
     size_t oldCount = getBlockIndexCount();
 
-    assert(hmmReAlloc(slot->ptr, SIZE_MAX) == NULL);
+    CHECK(hmmReAlloc(slot->ptr, SIZE_MAX) == NULL);
 
-    assert(hmmSize(slot->ptr) == oldSize);
-    assert(sbrk(0) == oldBreak);
-    assert(getBlockIndexCount() == oldCount);
+    CHECK(hmmSize(slot->ptr) == oldSize);
+    CHECK(sbrk(0) == oldBreak);
+    CHECK(getBlockIndexCount() == oldCount);
 
     verifyData(slot, slot->size);
 }
@@ -193,14 +210,21 @@ static void runStress(uint32_t seed)
     Allocation slots[SLOT_COUNT] = {0};
 
     uint32_t state = seed;
+    currentSeed = seed;
+    currentOperation = 0;
+    currentSlot = 0;
+    currentPhase = "setup";
 
     void *initialBreak = sbrk(0);
 
-    assert(validateHeap());
+    CHECK(validateHeap());
 
     for (size_t operation = 0; operation < OPERATIONS; operation++) {
 
         size_t index = nextRandom(&state) % SLOT_COUNT;
+        currentOperation = operation;
+        currentSlot = index;
+        currentPhase = "operation";
 
         Allocation *slot = &slots[index];
 
@@ -231,28 +255,33 @@ static void runStress(uint32_t seed)
                 break;
 
             default:
-                assert(hmmSize(slot->ptr) >= slot->size);
+                CHECK(hmmSize(slot->ptr) >= slot->size);
                 break;
             }
         }
 
         if ((operation + 1) % CHECK_INTERVAL == 0) {
+            currentPhase = "periodic inspection";
             verifyAll(slots);
         }
     }
 
+    currentOperation = OPERATIONS;
+    currentPhase = "final inspection";
     verifyAll(slots);
 
+    currentPhase = "cleanup";
     for (size_t index = 0; index < SLOT_COUNT; index++) {
+        currentSlot = index;
         if (slots[index].ptr != NULL) {
             HmmFree(slots[index].ptr);
         }
     }
 
-    assert(validateHeap());
-    assert(sbrk(0) == initialBreak);
-    assert(getBlockIndexCount() == 0);
-    assert(getBlockIndexCapacity() == 0);
+    CHECK(validateHeap());
+    CHECK(sbrk(0) == initialBreak);
+    CHECK(getBlockIndexCount() == 0);
+    CHECK(getBlockIndexCapacity() == 0);
 }
 
 int main(void)

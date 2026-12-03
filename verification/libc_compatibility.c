@@ -62,15 +62,30 @@ static void testAllocation(void)
 
 static void testCalloc(void)
 {
-    unsigned char *ptr = calloc(32, 16);
+    unsigned char *dirty = malloc(512);
+    unsigned char *guard = malloc(64);
+    assert(dirty && guard);
 
+    memset(dirty, 0xAB, 512);
+    memset(guard, 0xCD, 64);
+
+    uintptr_t dirtyAddress = (uintptr_t)dirty;
+    free(dirty);
+
+    unsigned char *ptr = calloc(32, 16);
     assert(ptr != NULL);
+    assert((uintptr_t)ptr == dirtyAddress);
 
     for (size_t index = 0; index < 512; index++) {
         assert(ptr[index] == 0);
     }
 
+    for (size_t index = 0; index < 64; index++) {
+        assert(guard[index] == 0xCD);
+    }
+
     free(ptr);
+    free(guard);
 }
 
 static void testAllocationFailures(void)
@@ -165,7 +180,7 @@ int main(void)
     puts("Zero-size allocation: PASS");
     puts("Standard alignment: PASS");
     puts("Data integrity: PASS");
-    puts("Calloc zero initialization: PASS");
+    puts("Calloc zero initialization on reused dirty memory: PASS");
     puts("Allocation failure and ENOMEM: PASS");
     puts("Failed realloc preserves data: PASS");
     puts("Realloc semantics: PASS");
