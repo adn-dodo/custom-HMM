@@ -1,3 +1,6 @@
+/* Recorded result: PASS in the isolated comment-audit run (make test).
+ * Re-run the test to determine the current result. */
+
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -53,6 +56,13 @@ static bool allocateAndFreeBlocks(size_t count, size_t size)
     return true;
 }
 
+/*
+ * Purpose: Check that a complete free returns memory to the OS.
+ * Logic: Allocate and free 1024 small, 100 large and two approximately 50 KiB blocks in
+ * separate batches; read sbrk(0) before and after.
+ * Expected result: Every allocation succeeds and the final program break equals the initial
+ * one.
+ */
 static bool testHeapTrimming(void)
 {
     void *initialBreak = sbrk(0);
@@ -84,6 +94,12 @@ static bool testHeapTrimming(void)
     return true;
 }
 
+/*
+ * Purpose: Detect corruption between live allocations.
+ * Logic: Allocate 100 arrays of 100 bytes; write a word pattern derived from the block and
+ * word indices; read all arrays before freeing.
+ * Expected result: Every word matches its independently calculated pattern.
+ */
 static bool testDataIntegrity(void)
 {
     void *blocks[LARGE_BLOCKS_ALLOCS_COUNT];
@@ -129,6 +145,12 @@ static bool testDataIntegrity(void)
     return true;
 }
 
+/*
+ * Purpose: Exercise minimum-size allocations and repeated reuse.
+ * Logic: Run two batches of 100 five-byte allocations; fill each with 0xFF and check all
+ * bytes before freeing.
+ * Expected result: Both batches succeed and every requested byte retains its value.
+ */
 static bool testSmallAllocations(void)
 {
     void *blocks[LARGE_BLOCKS_ALLOCS_COUNT];
@@ -170,6 +192,12 @@ static bool testSmallAllocations(void)
     return true;
 }
 
+/*
+ * Purpose: Check basic realloc data preservation.
+ * Logic: Initialize four uint32_t words, resize to 200 bytes, then read the original four
+ * words.
+ * Expected result: The new pointer is non-NULL and all four original values survive.
+ */
 static bool testRealloc(void)
 {
     uint32_t *words = malloc(REALLOC_WORD_COUNT * sizeof(*words));
@@ -205,6 +233,12 @@ static bool testRealloc(void)
     return true;
 }
 
+/*
+ * Purpose: Check basic zero initialization and writability.
+ * Logic: Allocate 20 uint32_t words with calloc; inspect each and write/read words 2 and 3.
+ * Expected result: All words start at zero and the two written values are retained. The
+ * stronger dirty-memory reuse case is in libc_compatibility.c.
+ */
 static bool testCalloc(void)
 {
     uint32_t *words = calloc(CALLOC_WORD_COUNT, sizeof(*words));

@@ -1,3 +1,6 @@
+/* Recorded result: PASS in the isolated comment-audit run (make verify-libc).
+ * Re-run the test to determine the current result. */
+
 #define _GNU_SOURCE
 
 #include <assert.h>
@@ -10,6 +13,12 @@
 #include <string.h>
 #include <unistd.h>
 
+/*
+ * Purpose: Prevent partial replacement of the extended libc interface.
+ * Logic: Resolve all 12 allocation/deallocation symbols and compare their object bases with
+ * HmmAlloc.
+ * Expected result: Each symbol exists and originates in HMM.
+ */
 static void testInterposition(void)
 {
     const char *symbols[] = {"malloc",         "calloc",        "realloc",    "free",
@@ -56,6 +65,13 @@ static void checkAllocation(void *ptr, size_t alignment, size_t size)
     free(ptr);
 }
 
+/*
+ * Purpose: Verify additional alignment APIs used by libraries.
+ * Logic: For powers of two 8 through 8192, test aligned_alloc with matching size and 137
+ * bytes and memalign with 137 bytes.
+ * Expected result: All allocations satisfy alignment, usable size, data and free checks.
+ * Nonmultiple size acceptance is target-glibc behavior.
+ */
 static void testAlignedAllocations(void)
 {
     for (size_t alignment = 8; alignment <= 8192; alignment *= 2) {
@@ -70,6 +86,12 @@ static void testAlignedAllocations(void)
     puts("aligned_alloc and memalign: PASS");
 }
 
+/*
+ * Purpose: Verify valloc and pvalloc page alignment and rounding.
+ * Logic: Read page size; allocate valloc(137), pvalloc(page+1) and pvalloc(0).
+ * Expected result: Addresses are page aligned and usable size covers 137, two pages and one
+ * page respectively; data/free checks pass.
+ */
 static void testPageAllocations(void)
 {
     long page = sysconf(_SC_PAGESIZE);
@@ -88,6 +110,12 @@ static void testPageAllocations(void)
     puts("Page-size rounding: PASS");
 }
 
+/*
+ * Purpose: Check usable-size queries against requested sizes.
+ * Logic: Query NULL, then allocate each size 1 through 256 and inspect malloc_usable_size.
+ * Expected result: NULL returns zero and every live allocation reports at least its
+ * request.
+ */
 static void testUsableSize(void)
 {
     assert(malloc_usable_size(NULL) == 0);
@@ -104,6 +132,13 @@ static void testUsableSize(void)
     puts("malloc_usable_size: PASS");
 }
 
+/*
+ * Purpose: Check native glibc reallocarray with the replacement allocator.
+ * Logic: Allocate 64 bytes via calloc, fill, grow to 256 using reallocarray and request
+ * SIZE_MAX times two.
+ * Expected result: Growth preserves data, overflow returns NULL with ENOMEM, and old data
+ * remains valid and freeable.
+ */
 static void testReallocarray(void)
 {
     unsigned char *ptr = calloc(8, 8);
@@ -138,6 +173,12 @@ static void testReallocarray(void)
     puts("Failed reallocarray preserves data: PASS");
 }
 
+/*
+ * Purpose: Check error codes for invalid alignment and oversize requests.
+ * Logic: Use alignment 24 with aligned_alloc/memalign, then SIZE_MAX with aligned_alloc,
+ * valloc and pvalloc.
+ * Expected result: Invalid alignments fail with EINVAL and oversized requests with ENOMEM.
+ */
 static void testInvalidRequests(void)
 {
     volatile size_t huge = SIZE_MAX;
@@ -166,6 +207,12 @@ static void testInvalidRequests(void)
     puts("Invalid alignment and oversized requests: PASS");
 }
 
+/*
+ * Purpose: Verify sized deallocation accepts allocations from ordinary and aligned paths.
+ * Logic: Resolve free_sized and free_aligned_sized; free 128-byte malloc and aligned_alloc
+ * objects with the correct size/alignment and preset errno.
+ * Expected result: Both calls return normally and preserve errno.
+ */
 static void testSizedFree(void)
 {
     typedef void (*SizedFree)(void *, size_t);

@@ -1,3 +1,6 @@
+/* Recorded qualification: both profiles passed concurrent stress and core-only TSan.
+ * Re-run the test to determine the current result. */
+
 #define _POSIX_C_SOURCE 200809L
 
 #include <assert.h>
@@ -104,6 +107,13 @@ static void verifyData(const Allocation *slot, size_t size)
     }
 }
 
+/*
+ * Purpose: Exercise varied allocation APIs under concurrent load.
+ * Logic: Choose a deterministic request and one of ordinary allocation, custom allocation,
+ * calloc or aligned allocation; fill with a slot-specific pattern.
+ * Expected result: The pointer, requested alignment, zeroing (for calloc) and data checks
+ * pass.
+ */
 static void allocateSlot(Allocation *slot, uint32_t *state, unsigned char pattern)
 {
     assert(slot->ptr == NULL);
@@ -151,6 +161,11 @@ static void allocateSlot(Allocation *slot, uint32_t *state, unsigned char patter
     fillAllocation(slot);
 }
 
+/*
+ * Purpose: Check that concurrent failed growth leaves the object usable.
+ * Logic: Attempt an oversized resize while retaining the live slot and verify its data.
+ * Expected result: The resize fails, data remains unchanged and libc mode checks ENOMEM.
+ */
 static void verifyFailedRealloc(Allocation *slot)
 {
     size_t oldCapacity = hmmSize(slot->ptr);
@@ -168,6 +183,13 @@ static void verifyFailedRealloc(Allocation *slot)
     verifyData(slot, slot->size);
 }
 
+/*
+ * Purpose: Exercise growth and shrink on allocations made by another thread.
+ * Logic: Choose a new size and resize API, occasionally test an oversized request, then
+ * check the retained bytes and refill.
+ * Expected result: The valid resize succeeds, retained bytes match and new storage is
+ * aligned.
+ */
 static void resizeSlot(Allocation *slot, uint32_t *state)
 {
     verifyData(slot, slot->size);
@@ -208,6 +230,11 @@ static void resizeSlot(Allocation *slot, uint32_t *state)
     fillAllocation(slot);
 }
 
+/*
+ * Purpose: Check cross-thread deallocation across the two APIs.
+ * Logic: Validate the slot contents, choose free or HmmFree and clear the slot.
+ * Expected result: Data checks pass, errno is preserved where tested and the slot is empty.
+ */
 static void releaseSlot(Allocation *slot, uint32_t *state)
 {
     verifyData(slot, slot->size);
@@ -226,6 +253,12 @@ static void releaseSlot(Allocation *slot, uint32_t *state)
 }
 
 /* Called only while all workers are at a barrier. */
+/*
+ * Purpose: Check global state at a quiescent barrier.
+ * Logic: With workers stopped, validate heap, compare every live byte pattern and compare
+ * requested address ranges.
+ * Expected result: The heap validates and no live allocation overlaps another.
+ */
 static void verifyAllAllocations(void)
 {
     assert(validateHeap());
@@ -256,6 +289,13 @@ static void verifyAllAllocations(void)
     }
 }
 
+/*
+ * Purpose: Exercise cross-thread ownership changes with explicit inspection points.
+ * Logic: In each of 200 rounds, allocate own 32 slots, resize the neighboring worker's
+ * slots, then release them; synchronize between phases.
+ * Expected result: All worker operations succeed and barrier ordering prevents test-owned
+ * slot races.
+ */
 static void *worker(void *argument)
 {
     size_t id = *(size_t *)argument;
@@ -301,6 +341,14 @@ static void *worker(void *argument)
     return NULL;
 }
 
+/*
+ * Purpose: Verify all eight workers and provide reproducible synchronized inspections.
+ * Logic: Start workers, check every live allocation after allocation and resize phases,
+ * then join and check all test slots.
+ * Expected result: 51200 primary allocations, resizes and frees each complete; 400
+ * inspections pass and all test-owned slots are empty. Runtime-owned allocations may
+ * remain.
+ */
 int main(void)
 {
     pthread_t threads[THREAD_COUNT];

@@ -1,3 +1,6 @@
+/* Recorded result: PASS in the isolated comment-audit run (make verify).
+ * Re-run the test to determine the current result. */
+
 #define _DEFAULT_SOURCE
 #include "Hmm.h"
 #include <stdbool.h>
@@ -21,6 +24,15 @@ typedef struct {
         size_t growth_count;
 } pattern_result;
 
+/*
+ * Purpose: Verify real sbrk growth and distinguish interior freeing from tail trimming.
+ * Logic: Allocate 100 blocks of 1024 bytes with distinct byte patterns. Pattern 1 frees
+ * alternating even indices; pattern 2 frees all except the last block; pattern 3 frees the
+ * upper half.
+ * Expected result: Growth changes occur fewer than 100 times; only pattern 3 lowers the
+ * break before final cleanup. Surviving bytes remain intact and complete free restores the
+ * starting break.
+ */
 static pattern_result test_pattern(int pattern)
 {
         unsigned char *ptr[BLOCK_COUNT];

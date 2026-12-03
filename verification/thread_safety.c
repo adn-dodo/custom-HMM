@@ -1,3 +1,6 @@
+/* Recorded result: 25600 primary allocations passed in each protection profile.
+ * Re-run the test to determine the current result. */
+
 #define _DEFAULT_SOURCE
 
 #include <assert.h>
@@ -38,6 +41,15 @@ static void verifyData(const Allocation *allocation)
     }
 }
 
+/*
+ * Purpose: Exercise interleaved allocation, resizing and zeroing with cross-thread
+ * ownership transfer.
+ * Logic: Each worker allocates 32 blocks, grows them by 128, exercises calloc(16,16),
+ * synchronizes and frees a neighboring worker's blocks using the opposite API; repeat 100
+ * rounds.
+ * Expected result: Per-block data and alignment checks pass and all transferred blocks are
+ * freed without error.
+ */
 static void *worker(void *argument)
 {
     size_t id = (size_t)(uintptr_t)argument;
@@ -131,6 +143,13 @@ static void *worker(void *argument)
     return NULL;
 }
 
+/*
+ * Purpose: Check concurrent safety using mixed API schedules rather than phased operations.
+ * Logic: Start eight workers, synchronize transfers with the barrier, join them and
+ * validate heap state.
+ * Expected result: All 25600 primary allocations and associated operations complete and
+ * final heap validation succeeds.
+ */
 int main(void)
 {
     pthread_t threads[THREAD_COUNT];

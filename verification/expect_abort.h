@@ -10,7 +10,12 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-/* Require both the allocator diagnostic and SIGABRT, not a setup assertion. */
+/*
+ * Purpose: Avoid false passes in intentional corruption tests.
+ * Logic: Run the scenario in a child, capture stderr and wait for termination.
+ * Expected result: SIGABRT and the exact expected diagnostic, with no truncation.
+ * A setup assertion, normal exit or unrelated signal does not count as a pass.
+ */
 static void expectHeapAbort(void (*run)(int), int scenario, const char *expected)
 {
     int descriptors[2];

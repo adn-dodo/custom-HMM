@@ -1,3 +1,6 @@
+/* Recorded result: PASS in the isolated comment-audit run (make verify).
+ * Re-run the test to determine the current result. */
+
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -13,6 +16,13 @@ static void compareLookups(const void *payload)
     assert(findIndexedBlockByPayload(payload) == findPhysicalBlockByPayload(payload));
 }
 
+/*
+ * Purpose: Compare fast pointer validation against independent physical traversal.
+ * Logic: Allocate 1000 blocks of 64 bytes; compare lookup results for actual pointers,
+ * NULL, a stack pointer and misaligned/aligned interior addresses.
+ * Expected result: Both implementations agree, actual blocks resolve to their headers, and
+ * foreign/interior addresses are rejected.
+ */
 static void testValidAndInvalidPointers(void)
 {
     int foreign = 0;
@@ -49,6 +59,13 @@ static void testValidAndInvalidPointers(void)
     assert(validateHeap());
 }
 
+/*
+ * Purpose: Distinguish a free boundary from one that no longer exists.
+ * Logic: Allocate three 64-byte blocks; free the middle, then its predecessor, then the
+ * guard.
+ * Expected result: The middle address identifies a free block before coalescing but is
+ * rejected after absorption and complete release.
+ */
 static void testBlockLifecycle(void)
 {
     void *first = HmmAlloc(BLOCK_SIZE);
@@ -81,6 +98,13 @@ static void testBlockLifecycle(void)
     assert(validateHeap());
 }
 
+/*
+ * Purpose: Check local physical relationships and independent registration.
+ * Logic: Corrupt the middle block predecessor pointer, predecessor size, successor size,
+ * successor backward link and bitmap membership one at a time; restore after each.
+ * Expected result: Indexed lookup rejects each fault. Physical traversal still finds a real
+ * block missing only from the bitmap; restoration recovers agreement and valid state.
+ */
 static void testMetadataCorruption(void)
 {
     void *first = HmmAlloc(BLOCK_SIZE);

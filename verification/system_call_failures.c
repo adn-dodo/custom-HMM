@@ -1,3 +1,6 @@
+/* Recorded result: all 12 scenarios passed in both profiles; 12 parent injections each.
+ * Re-run the test to determine the current result. */
+
 #define _DEFAULT_SOURCE
 
 #include <assert.h>
@@ -85,6 +88,12 @@ static void verifyEmptyHeap(void *initialBreak)
     assert(getBlockIndexCapacity() == 0);
 }
 
+/*
+ * Purpose: Ensure failed initial bitmap reservation does not acquire heap memory.
+ * Logic: Inject mmap failure on the initial 128-byte request; disable injection and retry.
+ * Expected result: The failed request returns NULL with empty heap/index; retry succeeds
+ * and cleanup restores the break.
+ */
 static void testInitialMmapFailure(void)
 {
     void *initialBreak = sbrk(0);
@@ -110,6 +119,13 @@ static void testInitialMmapFailure(void)
     verifyEmptyHeap(initialBreak);
 }
 
+/*
+ * Purpose: Check rollback of bitmap storage when initial heap growth fails.
+ * Logic: Inject positive sbrk failure during the first 128-byte allocation, then disable it
+ * and retry.
+ * Expected result: Allocation fails, the index is released, break unchanged and normal
+ * retry/cleanup succeeds.
+ */
 static void testInitialSbrkFailure(void)
 {
     void *initialBreak = sbrk(0);
@@ -135,6 +151,12 @@ static void testInitialSbrkFailure(void)
     verifyEmptyHeap(initialBreak);
 }
 
+/*
+ * Purpose: Ensure bitmap expansion failure preserves already live allocations.
+ * Logic: Keep a filled 128-byte allocation, fail mmap during a 1 MiB request, then retry.
+ * Expected result: NULL, unchanged break/capacity/count and old bytes; validation, retry
+ * and cleanup succeed.
+ */
 static void testBitmapExpansionFailure(void)
 {
     void *initialBreak = sbrk(0);
@@ -179,6 +201,15 @@ static void testBitmapExpansionFailure(void)
     verifyEmptyHeap(initialBreak);
 }
 
+/*
+ * Purpose: Verify recoverable failure when unmapping the old bitmap.
+ * Logic: Keep 128 live bytes; fail the next munmap during a 1 MiB request and count
+ * successful unmaps; retry.
+ * Expected result: The request fails, the replacement mapping is discarded, old
+ * capacity/count/break/data survive and retry/cleanup succeed.
+ */
+/* This case injects only the first munmap failure. A simultaneous failure
+ * to discard the replacement mapping is not covered and can leak that mapping. */
 static void testBitmapReplacementFailure(void)
 {
     void *initialBreak = sbrk(0);
@@ -212,6 +243,13 @@ static void testBitmapReplacementFailure(void)
     verifyEmptyHeap(initialBreak);
 }
 
+/*
+ * Purpose: Check fail-fast behavior if required bitmap cleanup cannot complete.
+ * Logic: Scenario 0 fails initial positive sbrk and its rollback munmap; scenario 1 frees a
+ * 128-byte allocation but fails final bitmap munmap.
+ * Expected result: Both isolated children must abort with the exact block-index diagnostic;
+ * normal continuation is not accepted.
+ */
 static void runBitmapCleanupFailure(int scenario)
 {
     if (scenario == 0) {
@@ -228,6 +266,12 @@ static void runBitmapCleanupFailure(int scenario)
     }
 }
 
+/*
+ * Purpose: Check failed positive sbrk while another allocation is live.
+ * Logic: Fill 128 bytes, inject growth failure for 16384, then disable injection and retry.
+ * Expected result: The request fails without moving the break or changing count/data; retry
+ * and cleanup succeed.
+ */
 static void testAllocationGrowthFailure(void)
 {
     void *initialBreak = sbrk(0);
@@ -268,6 +312,13 @@ static void testAllocationGrowthFailure(void)
     verifyEmptyHeap(initialBreak);
 }
 
+/*
+ * Purpose: Check realloc failure for both a direct tail and a free trailing neighbor.
+ * Logic: Choose a chunk-filling request or 128 bytes, inject positive sbrk failure on
+ * growth to 16384, then retry.
+ * Expected result: Failure preserves original size, data, break and count; retry grows in
+ * place and cleanup succeeds.
+ */
 static void testReallocGrowthFailure(bool directTail)
 {
     void *initialBreak = sbrk(0);
@@ -315,6 +366,13 @@ static void testReallocGrowthFailure(bool directTail)
     verifyEmptyHeap(initialBreak);
 }
 
+/*
+ * Purpose: Check that free memory is recoverable if complete negative sbrk fails.
+ * Logic: Allocate 16384, inject trim failure when freeing, then allocate the same size
+ * again and free normally.
+ * Expected result: The break remains unchanged with one valid free block; reuse needs no
+ * growth and retry restores the initial break.
+ */
 static void testCompleteTrimFailure(void)
 {
     void *initialBreak = sbrk(0);
@@ -350,6 +408,14 @@ static void testCompleteTrimFailure(void)
     verifyEmptyHeap(initialBreak);
 }
 
+/*
+ * Purpose: Check rollback of both exact and partial trailing trim while an anchor stays
+ * live.
+ * Logic: Allocate a chunk-filling or 128-byte anchor and a two-chunk-filling or 32768-byte
+ * victim; fail negative sbrk on victim free, reuse and free after disabling injection.
+ * Expected result: Failure retains the break and anchor data; reuse needs no growth,
+ * successful retry lowers the break and cleanup restores the initial state.
+ */
 static void testTrailingTrimFailure(bool exactTrim)
 {
     void *initialBreak = sbrk(0);

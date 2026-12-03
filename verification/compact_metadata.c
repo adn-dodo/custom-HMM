@@ -1,3 +1,6 @@
+/* Recorded result: PASS in the isolated comment-audit run (make verify).
+ * Re-run the test to determine the current result. */
+
 #define _DEFAULT_SOURCE
 
 #include <assert.h>
@@ -12,6 +15,13 @@
 #define BLOCK_COUNT 1000
 #define BLOCK_SIZE 16
 
+/*
+ * Purpose: Exercise tiny blocks when free-list links share the freed payload.
+ * Logic: Allocate 1000 one-byte objects, check alignment and capacity, write distinct bytes
+ * and verify them before freeing.
+ * Expected result: All requests succeed, bytes remain intact and the break returns to its
+ * initial value.
+ */
 static void testSmallAllocations(void)
 {
     void *initialBreak = sbrk(0);
@@ -40,6 +50,13 @@ static void testSmallAllocations(void)
     assert(sbrk(0) == initialBreak);
 }
 
+/*
+ * Purpose: Verify merging on both sides of a freed block.
+ * Logic: Allocate three 16-byte blocks plus a live guard; free the first, third and middle,
+ * then request 80 bytes.
+ * Expected result: The combined block is reused at the first address, the guard is intact
+ * and cleanup restores the break.
+ */
 static void testBidirectionalCoalescing(void)
 {
     void *initialBreak = sbrk(0);
@@ -78,6 +95,12 @@ static void testBidirectionalCoalescing(void)
     assert(sbrk(0) == initialBreak);
 }
 
+/*
+ * Purpose: Verify a freed minimum-size block can be reused.
+ * Logic: Free a 16-byte allocation while a guard stays live, then request 16 bytes again.
+ * Expected result: The original address is reused, data checks pass and cleanup restores
+ * the break.
+ */
 static void testFreeBlockReuse(void)
 {
     void *initialBreak = sbrk(0);

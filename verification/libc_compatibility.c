@@ -1,3 +1,6 @@
+/* Recorded result: PASS in the isolated comment-audit run (make verify-libc).
+ * Re-run the test to determine the current result. */
+
 #define _GNU_SOURCE
 
 #include <assert.h>
@@ -9,6 +12,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+/*
+ * Purpose: Ensure the test exercises HMM, not native malloc.
+ * Logic: Resolve HmmAlloc and malloc with dlsym/dladdr and compare their shared-object
+ * bases.
+ * Expected result: Both symbols exist and originate in the same object.
+ */
 static void testInterposition(void)
 {
     void *allocator = dlsym(RTLD_DEFAULT, "HmmAlloc");
@@ -26,6 +35,11 @@ static void testInterposition(void)
     assert(allocatorInfo.dli_fbase == mallocInfo.dli_fbase);
 }
 
+/*
+ * Purpose: Check target-glibc zero-size allocation semantics.
+ * Logic: Call malloc(0) twice, calloc(0,64), calloc(64,0) and realloc(NULL,0).
+ * Expected result: All results are non-NULL and freeable; the two malloc addresses differ.
+ */
 static void testZeroSize(void)
 {
     void *first = malloc(0);
@@ -44,6 +58,11 @@ static void testZeroSize(void)
     free(fifth);
 }
 
+/*
+ * Purpose: Check ordinary libc allocation alignment and writable storage.
+ * Logic: Allocate 128 bytes, check max_align_t alignment, fill and read all bytes.
+ * Expected result: The pointer is non-NULL, aligned, and all bytes match before free.
+ */
 static void testAllocation(void)
 {
     unsigned char *ptr = malloc(128);
@@ -60,6 +79,13 @@ static void testAllocation(void)
     free(ptr);
 }
 
+/*
+ * Purpose: Prove calloc clears reused dirty memory, not only fresh pages.
+ * Logic: Fill 512 bytes with 0xAB, keep a 64-byte guard filled with 0xCD, free the first
+ * and call calloc(32,16).
+ * Expected result: The same address is reused, all 512 bytes are zero, and the guard is
+ * unchanged.
+ */
 static void testCalloc(void)
 {
     unsigned char *dirty = malloc(512);
@@ -88,6 +114,14 @@ static void testCalloc(void)
     free(guard);
 }
 
+/*
+ * Purpose: Check oversized requests, multiplication overflow and failed realloc
+ * preservation.
+ * Logic: Request SIZE_MAX from malloc, calloc(SIZE_MAX,2), then realloc a filled 64-byte
+ * object to SIZE_MAX.
+ * Expected result: All fail with ENOMEM; the original allocation retains its 64 bytes and
+ * remains freeable.
+ */
 static void testAllocationFailures(void)
 {
     volatile size_t huge = SIZE_MAX;
@@ -120,6 +154,13 @@ static void testAllocationFailures(void)
     free(ptr);
 }
 
+/*
+ * Purpose: Check the target-glibc realloc lifecycle.
+ * Logic: Allocate via realloc(NULL,64), fill, grow to 4096, shrink to 32, then resize to
+ * zero.
+ * Expected result: The retained bytes survive both successful resizes and zero-size realloc
+ * returns NULL.
+ */
 static void testRealloc(void)
 {
     unsigned char *ptr = realloc(NULL, 64);
@@ -147,6 +188,11 @@ static void testRealloc(void)
     assert(realloc(shrunk, 0) == NULL);
 }
 
+/*
+ * Purpose: Ensure free does not overwrite a caller error indicator.
+ * Logic: Set errno to EINVAL before freeing 128 bytes and to EBUSY before free(NULL).
+ * Expected result: Both calls preserve the respective errno values.
+ */
 static void testErrnoPreservation(void)
 {
     void *ptr = malloc(128);

@@ -1,3 +1,6 @@
+/* Recorded result: PASS in the isolated comment-audit run (make verify).
+ * Re-run the test to determine the current result. */
+
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -5,8 +8,14 @@
 #include "Hmm.h"
 #include "hmmInternal.h"
 
+/*
+ * Purpose: Verify that the full diagnostic validator recognizes structural faults.
+ * Logic: Keep two guarded free blocks, alter one invariant at a time and restore it.
+ * Expected result: Each injected fault is rejected; the restored heap validates.
+ */
 int main(void)
 {
+    /* An empty heap must validate before constructing a normal heap. */
     assert(validateHeap());
 
     unsigned char *first = HmmAlloc(64);
@@ -27,7 +36,8 @@ int main(void)
     HmmFree(second);
     assert(validateHeap());
 
-    /* Corrupted block size. */
+    /* Set an impossibly large block size; validation must reject it and accept the
+     * restored header. */
     size_t savedMetadata = firstBlock->sizeAndFlags;
 
     setBlockSize(firstBlock, SIZE_MAX & ~BLOCK_FLAG_MASK);
@@ -37,7 +47,7 @@ int main(void)
     firstBlock->sizeAndFlags = savedMetadata;
     assert(validateHeap());
 
-    /* Incorrect physical backward link. */
+    /* Remove the guard predecessor; validation must reject the broken physical chain. */
     block *savedPrevious = guardBlock->previousPhysical;
 
     guardBlock->previousPhysical = NULL;
@@ -47,7 +57,8 @@ int main(void)
     guardBlock->previousPhysical = savedPrevious;
     assert(validateHeap());
 
-    /* Adjacent free blocks. */
+    /* Mark the live guard free between free blocks; validation must reject the non-
+     * coalesced state. */
     markBlockFree(guardBlock);
 
     assert(!validateHeap());
@@ -55,7 +66,8 @@ int main(void)
     markBlockAllocated(guardBlock);
     assert(validateHeap());
 
-    /* Disconnected free blocks. */
+    /* Hide the free list by clearing its head; validation must reject missing free
+     * blocks. */
     block *savedHead = heapState.freeListHead;
 
     heapState.freeListHead = NULL;
@@ -65,7 +77,7 @@ int main(void)
     heapState.freeListHead = savedHead;
     assert(validateHeap());
 
-    /* Free-list cycle. */
+    /* Make the head link to itself; validation must reject the cycle. */
     FreeLinks *headLinks = getFreeLinks(savedHead);
     block *savedNext = headLinks->nextFree;
 
@@ -76,7 +88,8 @@ int main(void)
     headLinks->nextFree = savedNext;
     assert(validateHeap());
 
-    /* Incorrect last physical block. */
+    /* Point the cached tail at the first block; validation must reject the incorrect
+     * boundary. */
     block *savedLast = heapState.lastPhysicalBlock;
 
     heapState.lastPhysicalBlock = firstBlock;
@@ -86,7 +99,8 @@ int main(void)
     heapState.lastPhysicalBlock = savedLast;
     assert(validateHeap());
 
-    /* Corrupted successor size. */
+    /* Set the successor size to an impossible value; reference lookup of the guard must
+     * fail until restoration. */
     size_t savedSuccessorMetadata = secondBlock->sizeAndFlags;
 
     setBlockSize(secondBlock, SIZE_MAX & ~BLOCK_FLAG_MASK);
@@ -98,7 +112,8 @@ int main(void)
     assert(findPhysicalBlockByPayload(guard) == guardBlock);
     assert(validateHeap());
 
-    /* Corrupted successor backward link. */
+    /* Clear the successor predecessor; reference lookup must reject the guard until the
+     * link is restored. */
     block *savedSuccessorPrevious = secondBlock->previousPhysical;
 
     secondBlock->previousPhysical = NULL;
@@ -110,7 +125,8 @@ int main(void)
     assert(findPhysicalBlockByPayload(guard) == guardBlock);
     assert(validateHeap());
 
-    /* Unexpected reserved metadata flags. */
+    /* Set unused low flag bits if available; both reference lookup and full validation
+     * must reject them until restored. */
     size_t reservedFlags = BLOCK_FLAG_MASK & ~BLOCK_FREE_FLAG;
 
     if (reservedFlags != 0) {
@@ -127,6 +143,7 @@ int main(void)
         assert(validateHeap());
     }
 
+    /* Final cleanup must leave the tracked break and free list empty. */
     HmmFree(guard);
     assert(validateHeap());
 

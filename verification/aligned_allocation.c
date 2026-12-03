@@ -1,3 +1,6 @@
+/* Recorded result: PASS in the isolated comment-audit run (make verify-libc).
+ * Re-run the test to determine the current result. */
+
 #define _GNU_SOURCE
 
 #include <assert.h>
@@ -8,6 +11,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+/*
+ * Purpose: Check that posix_memalign is provided by HMM.
+ * Logic: Resolve HmmAlloc and posix_memalign and compare their shared-object bases.
+ * Expected result: Both symbols exist and share the same origin.
+ */
 static void testInterposition(void)
 {
     void *allocator = dlsym(RTLD_DEFAULT, "HmmAlloc");
@@ -25,6 +33,13 @@ static void testInterposition(void)
     assert(allocatorInfo.dli_fbase == alignedInfo.dli_fbase);
 }
 
+/*
+ * Purpose: Cover diverse alignment and size combinations.
+ * Logic: Cross ten alignments from 8 to 8192 with six sizes (1, 13, 64, 127, 1024, 4097);
+ * check addresses and write/read requested bytes.
+ * Expected result: All 60 requests succeed, alignment and data checks pass, and normal free
+ * works.
+ */
 static void testAlignment(void)
 {
     const size_t alignments[] = {8, 16, 32, 64, 128, 256, 512, 1024, 4096, 8192};
@@ -63,6 +78,13 @@ static void testAlignment(void)
     }
 }
 
+/*
+ * Purpose: Verify the distinct posix_memalign failure contract.
+ * Logic: Request alignments 24 and 0 and an oversized allocation with a sentinel output
+ * pointer and preset errno.
+ * Expected result: Invalid alignments return EINVAL, oversize returns ENOMEM, and output
+ * pointer/errno remain unchanged.
+ */
 static void testInvalidRequests(void)
 {
     int sentinel = 0;
@@ -84,6 +106,12 @@ static void testInvalidRequests(void)
     assert(errno == EBUSY);
 }
 
+/*
+ * Purpose: Verify a specially aligned allocation can be resized by ordinary realloc.
+ * Logic: Allocate 128 bytes at alignment 4096, fill, then realloc to 8192.
+ * Expected result: A valid allocation retains the first 128 bytes and can be freed;
+ * extended alignment after realloc is not required.
+ */
 static void testRealloc(void)
 {
     void *ptr = NULL;
@@ -103,6 +131,11 @@ static void testRealloc(void)
     free(resized);
 }
 
+/*
+ * Purpose: Check zero-size aligned allocation for the target implementation.
+ * Logic: Call posix_memalign with alignment 64 and size zero.
+ * Expected result: Success, a non-NULL aligned pointer and normal free.
+ */
 static void testZeroSize(void)
 {
     void *ptr = NULL;

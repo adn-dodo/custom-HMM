@@ -1,3 +1,6 @@
+/* Recorded result: PASS in the isolated comment-audit run (make verify).
+ * Re-run the test to determine the current result. */
+
 #define _DEFAULT_SOURCE
 
 #include <assert.h>
@@ -31,6 +34,13 @@ static void corruptFreedPayload(block *current)
     payload[sizeof(FreeLinks)] ^= 0xFF;
 }
 
+/*
+ * Purpose: Check that poisoned free space is checked before each operation that consumes or
+ * changes it.
+ * Logic: Allocate three 64-byte blocks. Corrupt the freed middle block before allocation or
+ * coalescing, or corrupt the free tail before growth or trimming.
+ * Expected result: Each child aborts with the exact freed-memory corruption diagnostic.
+ */
 static void runCorruption(TestCase scenario)
 {
     void *first = HmmAlloc(64);
@@ -80,6 +90,13 @@ static void expectAbort(TestCase scenario)
     expectHeapAbort(runAbortScenario, scenario, "HMM: freed-memory corruption detected\n");
 }
 
+/*
+ * Purpose: Verify that intact poison does not prevent ordinary reuse, growth or trimming.
+ * Logic: Free a guarded 64-byte block, corrupt and restore its poison, reuse it, allocate
+ * three chunks, then free while checking live guard bytes.
+ * Expected result: Validation rejects only the corrupted state; reuse returns the original
+ * address, guard data survives and final break/index are restored.
+ */
 static void testNormalOperations(void)
 {
     void *initialBreak = sbrk(0);
@@ -151,6 +168,14 @@ static void testNormalOperations(void)
     assert(getBlockIndexCapacity() == 0);
 }
 
+/*
+ * Purpose: Check the chunked memcmp scanner at edges and short final chunks.
+ * Logic: Allocate sizes 1, 16, 240, 256, 272, 512, 528 and 2048 with a live guard. After
+ * free, flip and restore individual protected bytes at offsets around 256/512 and the last
+ * byte, skipping out-of-range offsets.
+ * Expected result: Every in-range corruption is rejected, restored bytes pass, and final
+ * heap validation succeeds.
+ */
 static void testPoisonScanBoundaries(void)
 {
     const size_t sizes[] = {1, 16, 240, 256, 272, 512, 528, 2048};

@@ -1,3 +1,6 @@
+/* Recorded qualification: 250000 iterations passed per profile, including UBSan runs.
+ * Re-run the test to determine the current result. */
+
 #define _DEFAULT_SOURCE
 
 #include <inttypes.h>
@@ -107,6 +110,12 @@ static void verifyNoOverlap(const Allocation *slots, size_t selected)
     }
 }
 
+/*
+ * Purpose: Check interactions between simultaneously live allocations.
+ * Logic: Validate heap structure, then check every live slot size, data pattern and
+ * requested-range non-overlap.
+ * Expected result: All assertions pass; no two live requested ranges intersect.
+ */
 static void verifyAll(const Allocation *slots)
 {
     CHECK(validateHeap());
@@ -125,6 +134,13 @@ static void verifyAll(const Allocation *slots)
     }
 }
 
+/*
+ * Purpose: Exercise allocation variants within a deterministic mixed workload.
+ * Logic: Choose ordinary, calloc or aligned allocation (16 through 4096 alignment) for a
+ * random request.
+ * Expected result: Allocation succeeds, size/alignment checks pass and calloc returns zero
+ * bytes.
+ */
 static void allocateSlot(Allocation *slot, uint32_t *state)
 {
     size_t requested = randomSize(state);
@@ -168,6 +184,12 @@ static void allocateSlot(Allocation *slot, uint32_t *state)
     slot->pattern = (unsigned char)nextRandom(state);
 }
 
+/*
+ * Purpose: Check data preservation for randomized resizing.
+ * Logic: Resize a live slot, then verify min(old size,new size) bytes against its pattern.
+ * Expected result: The new address is normally aligned, retained bytes match and reported
+ * capacity covers the new request.
+ */
 static void resizeSlot(Allocation *slot, uint32_t *state)
 {
     size_t newSize = randomSize(state);
@@ -188,6 +210,11 @@ static void resizeSlot(Allocation *slot, uint32_t *state)
     CHECK(hmmSize(resized) >= newSize);
 }
 
+/*
+ * Purpose: Check failure atomicity during arbitrary live allocation states.
+ * Logic: Record current size, break and index count; request SIZE_MAX.
+ * Expected result: NULL is returned with original data, size, break and count unchanged.
+ */
 static void testFailedRealloc(Allocation *slot)
 {
     size_t oldSize = hmmSize(slot->ptr);
@@ -205,6 +232,13 @@ static void testFailedRealloc(Allocation *slot)
     verifyData(slot, slot->size);
 }
 
+/*
+ * Purpose: Exercise operation combinations missed by fixed scenarios.
+ * Logic: For each fixed seed, run 50000 iterations across 128 slots; choose allocation,
+ * free, resize, failed resize or size query; periodically inspect all slots.
+ * Expected result: Data, alignment, zeroing, non-overlap and structure checks pass; cleanup
+ * restores the break and bitmap. A CHECK failure reports seed/operation/slot/phase.
+ */
 static void runStress(uint32_t seed)
 {
     Allocation slots[SLOT_COUNT] = {0};

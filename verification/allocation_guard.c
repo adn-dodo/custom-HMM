@@ -1,3 +1,6 @@
+/* Recorded result: PASS in the isolated comment-audit run (make verify).
+ * Re-run the test to determine the current result. */
+
 #define _DEFAULT_SOURCE
 
 #include <assert.h>
@@ -17,6 +20,14 @@
 
 typedef enum { OVERFLOW_FREE, OVERFLOW_REALLOC, OVERFLOW_SIZE, CORRUPTED_REQUEST_SIZE } TestCase;
 
+/*
+ * Purpose: Check that the guard detects requested-boundary corruption on different API
+ * paths.
+ * Logic: Allocate 13 bytes, flip the first canary byte and invoke free, realloc to 128 or
+ * size; alternatively overwrite the stored request size with SIZE_MAX and free.
+ * Expected result: The child must terminate with SIGABRT and the exact allocation-guard
+ * diagnostic; ordinary failure or another abort does not pass.
+ */
 static void corruptAllocation(TestCase scenario)
 {
     unsigned char *ptr = HmmAlloc(13);
@@ -70,6 +81,13 @@ static void expectAbort(TestCase scenario)
     expectHeapAbort(runAbortScenario, scenario, "HMM: allocation guard corruption detected\n");
 }
 
+/*
+ * Purpose: Ensure canaries do not interfere with valid allocation.
+ * Logic: For sizes 1 through 128, allocate, check alignment and reported requested size,
+ * fill/read all bytes and free.
+ * Expected result: All valid data checks pass, the heap validates and the break is
+ * restored.
+ */
 static void testNormalOperations(void)
 {
     void *initialBreak = sbrk(0);
@@ -94,6 +112,12 @@ static void testNormalOperations(void)
     assert(sbrk(0) == initialBreak);
 }
 
+/*
+ * Purpose: Check that realloc updates canaries without losing live data.
+ * Logic: Resize 20 bytes to 10, 24 and 1024; request SIZE_MAX, then resize to zero.
+ * Expected result: The first two resizes preserve the address, retained bytes and reported
+ * sizes are correct, failed growth preserves the allocation and zero-size frees it.
+ */
 static void testRealloc(void)
 {
     unsigned char *ptr = HmmAlloc(20);
@@ -134,6 +158,11 @@ static void testRealloc(void)
     assert(validateHeap());
 }
 
+/*
+ * Purpose: Check interaction between zeroing and allocation guards.
+ * Logic: Request calloc(13, 3), check size and all 39 bytes, then free.
+ * Expected result: Size is 39, all bytes are zero and heap validation succeeds.
+ */
 static void testCalloc(void)
 {
     unsigned char *ptr = hmmCalloc(13, 3);
@@ -150,6 +179,13 @@ static void testCalloc(void)
     assert(validateHeap());
 }
 
+/*
+ * Purpose: Verify nonfatal diagnostic detection as well as normal recovery.
+ * Logic: Allocate 13 bytes, flip the first canary byte, check the guard and heap, then flip
+ * it back.
+ * Expected result: Both validators reject the altered canary and accept it after
+ * restoration.
+ */
 static void testDiagnosticGuardValidation(void)
 {
     void *ptr = HmmAlloc(13);
@@ -181,6 +217,7 @@ int main(void)
 
     assert(setrlimit(RLIMIT_CORE, &limit) == 0);
 
+    /* Each child must report the allocation-guard error, not a setup abort. */
     expectAbort(OVERFLOW_FREE);
     expectAbort(OVERFLOW_REALLOC);
     expectAbort(OVERFLOW_SIZE);
@@ -191,6 +228,7 @@ int main(void)
     testCalloc();
     testDiagnosticGuardValidation();
 
+    /* Guard overhead must not wrap an oversized request into a small block. */
     assert(HmmAlloc(SIZE_MAX) == NULL);
     assert(validateHeap());
 

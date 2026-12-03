@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Recorded qualification: 18/18 applications passed per profile after simplification.
+# Re-run to determine the current result.
 
 import gzip
 import os
@@ -153,49 +155,71 @@ print(hashlib.sha256(encoded).hexdigest())
 """
 
 
+# Purpose: Check real executable behavior beyond isolated allocator calls.
+# Logic: Run each command natively, then under release and debug LD_PRELOAD.
+# Expected result: Native exit matches the listed code; both profiles match
+# native exit, stdout and stderr byte-for-byte. A timeout is a failure.
 def test_cases():
     return [
+        # Minimal startup and exit: detects basic loader/interposition failures.
         ("true", ["true"], 0, {}),
+        # Recursive directory listing: exercises allocation of names and traversal state.
         ("ls", ["ls", "-R", "tree"], 0, {}),
+        # Text sorting: regression for the original Rust sort compatibility issue.
         ("sort-text", ["sort", "words.txt"], 0, {}),
+        # Sort 20,000 numbers: exercises a larger sorting workload.
         ("sort-numeric", ["sort", "-n", "numbers.txt"], 0, {}),
+        # Search existing text: preserve matching output and success status.
         ("grep-match", ["grep", "apple", "words.txt"], 0, {}),
+        # Search absent text: preserve the expected nonzero status (1).
         ("grep-no-match", ["grep", "missing", "words.txt"], 1, {}),
+        # Text substitution: preserve transformed output.
         ("sed", ["sed", "s/apple/pear/g", "words.txt"], 0, {}),
+        # Associative counting: exercise string and table processing.
         (
             "awk",
             ["awk", "{a[$0]++} END {print a[\"apple\"]}", "words.txt"],
             0, {}
         ),
+        # Recursive file traversal: preserve the list of discovered files.
         ("find", ["find", "tree", "-type", "f"], 0, {}),
+        # Compress deterministic input with no filename/timestamp in the header.
         ("gzip-compress", ["gzip", "-nc", "numbers.txt"], 0, {}),
+        # Decode the fixture: preserve the original numeric text.
         ("gzip-decompress", ["gzip", "-dc", "numbers.gz"], 0, {}),
+        # Create an archive from fixed fixtures: preserve archive bytes.
         ("tar-create", ["tar", "-cf", "-", "tree"], 0, {}),
+        # Extract a specific member: preserve its contents.
         (
             "tar-read",
             ["tar", "-xOf", "fixture.tar", "tree/alpha.txt"],
             0, {}
         ),
+        # Construct, sort and serialize 10,000 objects using default Python allocation.
         (
             "python-default",
             [sys.executable, "-I", "-S", "-c", PYTHON_WORKLOAD],
             0, {}
         ),
+        # Repeat with PYTHONMALLOC=malloc to exercise replacement allocation more directly.
         (
             "python-malloc",
             [sys.executable, "-s", "-S", "-c", PYTHON_WORKLOAD],
             0, {"PYTHONMALLOC": "malloc"}
         ),
+        # Inspect a fixed repository with working-tree changes: preserve porcelain output.
         (
             "git-status",
             ["git", "-C", "repo", "status", "--porcelain=v1"],
             0, {}
         ),
+        # Read commit metadata: preserve the commit hash and subject.
         (
             "git-log",
             ["git", "-C", "repo", "log", "-1", "--format=%H %s"],
             0, {}
         ),
+        # Compare tracked content: preserve the exact diff.
         (
             "git-diff",
             ["git", "-C", "repo", "diff", "--no-color"],

@@ -1,3 +1,6 @@
+/* Recorded result: 11/11 scenarios passed in both profiles in the comment-audit run.
+ * Re-run the test to determine the current result. */
+
 #define _DEFAULT_SOURCE
 
 #include <assert.h>
@@ -16,6 +19,13 @@ static void verifyData(const unsigned char *ptr, size_t size, unsigned char patt
     }
 }
 
+/*
+ * Purpose: Verify growth into a free neighbor without copying or extra heap growth.
+ * Logic: Allocate 128, 512 and a 64-byte guard; free the 512-byte neighbor, grow the first
+ * to 400, then allocate 64 from the specific split remainder.
+ * Expected result: The address and original data survive, the break stays fixed, the exact
+ * remainder is reused, and validation/cleanup succeed.
+ */
 static void testInPlaceGrowth(void)
 {
     void *initialBreak = sbrk(0);
@@ -68,6 +78,14 @@ static void testInPlaceGrowth(void)
     assert(sbrk(0) == initialBreak);
 }
 
+/*
+ * Purpose: Verify removal of a neighbor header and its registration when no remainder is
+ * needed.
+ * Logic: Allocate 128, 256 and a 64-byte guard; free the neighbor and resize to the maximum
+ * usable combined capacity.
+ * Expected result: The address and retained bytes survive, the index count drops by one,
+ * and cleanup restores the break.
+ */
 static void testCompleteNeighborAbsorption(void)
 {
     void *initialBreak = sbrk(0);
@@ -108,6 +126,12 @@ static void testCompleteNeighborAbsorption(void)
     assert(sbrk(0) == initialBreak);
 }
 
+/*
+ * Purpose: Verify relocation when adjacent space cannot satisfy growth.
+ * Logic: Allocate three 64-byte blocks, free the middle and grow the first to 8192 bytes.
+ * Expected result: A different valid address is returned, old and guard data survive, and
+ * heap validation and cleanup succeed.
+ */
 static void testFallbackGrowth(void)
 {
     void *initialBreak = sbrk(0);
@@ -142,6 +166,13 @@ static void testFallbackGrowth(void)
     assert(sbrk(0) == initialBreak);
 }
 
+/*
+ * Purpose: Ensure a rejected realloc does not release or alter the old object.
+ * Logic: Fill a 128-byte allocation, record its size, break and index count, then request
+ * SIZE_MAX.
+ * Expected result: NULL is returned; size, bytes, break and count are unchanged; normal
+ * free succeeds.
+ */
 static void testFailedGrowth(void)
 {
     void *initialBreak = sbrk(0);
@@ -172,6 +203,13 @@ static void testFailedGrowth(void)
     assert(sbrk(0) == initialBreak);
 }
 
+/*
+ * Purpose: Check that a large unused suffix becomes reusable memory.
+ * Logic: Allocate 1024 bytes plus a 64-byte guard; shrink to 128, then allocate 256 from
+ * the new free remainder.
+ * Expected result: The original pointer and retained data survive, capacity decreases, the
+ * exact remainder is reused without growth and guard/heap remain intact.
+ */
 static void testShrinkAndReuse(void)
 {
     void *initialBreak = sbrk(0);
@@ -223,6 +261,13 @@ static void testShrinkAndReuse(void)
     assert(sbrk(0) == initialBreak);
 }
 
+/*
+ * Purpose: Check that shrinking does not leave adjacent free blocks.
+ * Logic: Allocate 1024, 512 and a 64-byte guard; free the neighbor, then shrink the first
+ * to 128.
+ * Expected result: A single free remainder spans the combined unused space and ends at the
+ * guard; retained data and heap integrity pass.
+ */
 static void testShrinkWithFreeNeighbor(void)
 {
     void *initialBreak = sbrk(0);
@@ -271,6 +316,12 @@ static void testShrinkWithFreeNeighbor(void)
     assert(sbrk(0) == initialBreak);
 }
 
+/*
+ * Purpose: Avoid creating an unusably small free block.
+ * Logic: Allocate 64 bytes and shrink to 63.
+ * Expected result: The original pointer, physical capacity and bitmap count stay unchanged;
+ * retained bytes and validation pass.
+ */
 static void testSmallRemainder(void)
 {
     void *initialBreak = sbrk(0);
@@ -301,6 +352,12 @@ static void testSmallRemainder(void)
     assert(sbrk(0) == initialBreak);
 }
 
+/*
+ * Purpose: Check that shrinking a trailing allocation can return memory to the OS.
+ * Logic: Allocate 32768 bytes, fill it, then shrink to 128 and compare sbrk(0).
+ * Expected result: The pointer and first 128 bytes survive, the break decreases and final
+ * cleanup restores the starting break.
+ */
 static void testTailReclamation(void)
 {
     void *initialBreak = sbrk(0);
@@ -329,6 +386,13 @@ static void testTailReclamation(void)
     assert(sbrk(0) == initialBreak);
 }
 
+/*
+ * Purpose: Check positive sbrk growth of an allocated tail without relocation.
+ * Logic: Allocate a chunk-filling object (subtract header and optional guard overhead),
+ * then grow by 8192 bytes.
+ * Expected result: The address stays fixed, break increases, original bytes survive and
+ * heap validation and cleanup pass.
+ */
 static void testDirectTailExpansion(void)
 {
     void *initialBreak = sbrk(0);
@@ -370,6 +434,12 @@ static void testDirectTailExpansion(void)
     assert(sbrk(0) == initialBreak);
 }
 
+/*
+ * Purpose: Check growth through a free successor at the break.
+ * Logic: Allocate 128 bytes followed by the free tail, then grow to three chunks.
+ * Expected result: The same pointer is returned, the break increases, data survives and
+ * cleanup restores the break.
+ */
 static void testTrailingFreeNeighbor(void)
 {
     void *initialBreak = sbrk(0);
@@ -409,6 +479,13 @@ static void testTrailingFreeNeighbor(void)
     assert(sbrk(0) == initialBreak);
 }
 
+/*
+ * Purpose: Ensure an externally moved break is not overwritten.
+ * Logic: Allocate a chunk-filling object; extend the break externally by one chunk and
+ * request 8192 extra bytes; undo the external growth.
+ * Expected result: Realloc fails without changing old size, bytes, count or external break.
+ * Restoring the break permits complete cleanup.
+ */
 static void testRejectedTailExpansion(void)
 {
     void *initialBreak = sbrk(0);

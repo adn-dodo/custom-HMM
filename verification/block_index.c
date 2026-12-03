@@ -1,3 +1,6 @@
+/* Recorded result: PASS in the isolated comment-audit run (make verify).
+ * Re-run the test to determine the current result. */
+
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -6,21 +9,27 @@
 
 #define MIB (1024 * 1024)
 
+/*
+ * Purpose: Test the bitmap independently of allocation and heap growth.
+ * Logic: Exercise reservation, membership, state, expansion and release below.
+ * Expected result: Every check succeeds; cleanup leaves no mapping.
+ */
 int main(void)
 {
-    /* Empty index. */
+    /* Without a mapping no boundary exists: lookup and registration must fail. */
     assert(getBlockIndexCapacity() == 0);
     assert(!isRegisteredBlockOffset(0));
     assert(!registerBlockOffset(0));
 
-    /* Initial storage. */
+    /* Reserve space for 4096 heap bytes; capacity must cover the required bits and
+     * start clear. */
     assert(reserveBlockIndex(4096));
     assert(getBlockIndexCapacity() >= 32);
     assert(!isRegisteredBlockOffset(0));
 
     size_t initialCapacity = getBlockIndexCapacity();
 
-    /* Register legitimate block boundaries. */
+    /* Register three aligned offsets; each must become independently discoverable. */
     assert(registerBlockOffset(0));
     assert(registerBlockOffset(2 * ALIGNMENT));
     assert(registerBlockOffset(4 * ALIGNMENT));
@@ -29,19 +38,22 @@ int main(void)
     assert(isRegisteredBlockOffset(2 * ALIGNMENT));
     assert(isRegisteredBlockOffset(4 * ALIGNMENT));
 
-    /* Reject an interior or unaligned offset. */
+    /* An aligned but unregistered interior offset and an unaligned byte must not
+     * resolve; registration of the latter must fail. */
     assert(!isRegisteredBlockOffset(ALIGNMENT));
     assert(!isRegisteredBlockOffset(1));
     assert(!registerBlockOffset(1));
 
-    /* Reject duplicate registration. */
+    /* Registering offset zero twice must fail, avoiding a duplicate count. */
     assert(!registerBlockOffset(0));
 
-    /* Remove an absorbed block. */
+    /* Unregister the middle boundary; lookup and repeated removal must fail. */
     assert(unregisterBlockOffset(2 * ALIGNMENT));
     assert(!isRegisteredBlockOffset(2 * ALIGNMENT));
     assert(!unregisterBlockOffset(2 * ALIGNMENT));
 
+    /* A registered boundary starts free; setting its allocated bit must
+     * succeed, but state queries and updates of unregistered slots must fail. */
     bool allocated;
 
     assert(getBlockIndexAllocationState(0, &allocated));
@@ -54,7 +66,8 @@ int main(void)
     assert(!setBlockIndexAllocated(ALIGNMENT, true));
     assert(!getBlockIndexAllocationState(ALIGNMENT, &allocated));
 
-    /* Expansion must preserve existing bits. */
+    /* Reserve coverage for 2 MiB; capacity must grow, live registrations/state survive
+     * and removed boundaries stay absent. */
     assert(reserveBlockIndex(2 * MIB));
 
     assert(getBlockIndexCapacity() > initialCapacity);
@@ -69,7 +82,7 @@ int main(void)
     assert(registerBlockOffset(MIB));
     assert(isRegisteredBlockOffset(MIB));
 
-    /* Reject offsets beyond the bitmap capacity. */
+    /* An aligned offset near SIZE_MAX must be rejected without indexing out of bounds. */
     assert(!isRegisteredBlockOffset(SIZE_MAX & ~(size_t)(ALIGNMENT - 1)));
 
     assert(!registerBlockOffset(SIZE_MAX & ~(size_t)(ALIGNMENT - 1)));
@@ -77,15 +90,16 @@ int main(void)
     /* Record the index's capacity. */
     size_t expandedCapacity = getBlockIndexCapacity();
 
-    /* Cleanup. */
+    /* Release the mapping; capacity must become zero and former offsets must not
+     * resolve. */
     assert(releaseBlockIndex());
     assert(getBlockIndexCapacity() == 0);
     assert(!isRegisteredBlockOffset(0));
 
-    /* Repeated cleanup must be safe. */
+    /* A second release of the empty index must succeed. */
     assert(releaseBlockIndex());
 
-    /* Reinitialization must not retain old bits. */
+    /* Reserve again after release; previous registrations must be absent. */
     assert(reserveBlockIndex(4096));
     assert(!isRegisteredBlockOffset(0));
     assert(!isRegisteredBlockOffset(4 * ALIGNMENT));

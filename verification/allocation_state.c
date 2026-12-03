@@ -1,3 +1,6 @@
+/* Recorded result: PASS in the isolated comment-audit run (make verify).
+ * Re-run the test to determine the current result. */
+
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -5,6 +8,13 @@
 #include "Hmm.h"
 #include "hmmInternal.h"
 
+/*
+ * Purpose: Check that the independent bitmap detects a false free flag.
+ * Logic: Allocate three 64-byte blocks; change only the middle header free bit, bypassing
+ * the state update, then restore it.
+ * Expected result: Indexed lookup returns NULL and validateHeap rejects the mismatch; both
+ * succeed after restoration.
+ */
 static void testAllocatedBlockCorruption(void)
 {
     void *first = HmmAlloc(64);
@@ -47,6 +57,13 @@ static void testAllocatedBlockCorruption(void)
     assert(validateHeap());
 }
 
+/*
+ * Purpose: Check the opposite mismatch and state transitions on reuse.
+ * Logic: Free a guarded 64-byte middle block; clear only its header free flag, restore it
+ * and allocate 64 bytes again.
+ * Expected result: Both validators reject the mismatch; reuse returns the same address and
+ * the index records it as allocated.
+ */
 static void testFreeBlockCorruption(void)
 {
     void *first = HmmAlloc(64);
@@ -97,6 +114,12 @@ static void testFreeBlockCorruption(void)
     assert(validateHeap());
 }
 
+/*
+ * Purpose: Check that corruption of the independent state is also detected.
+ * Logic: Allocate 64 bytes, change only its bitmap allocation-state bit, then restore it.
+ * Expected result: Indexed lookup and heap validation reject the mismatch; restoring the
+ * bit permits normal cleanup.
+ */
 static void testIndexStateCorruption(void)
 {
     void *ptr = HmmAlloc(64);
