@@ -80,8 +80,8 @@ benchmark: $(BENCHMARK_APP)
 $(COMPACT_TEST_APP): verification/compact_metadata.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
 	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -std=c11 -O0 -UNDEBUG -o $@ verification/compact_metadata.c $(CORE_SRCS)
 
-$(BENCHMARK_APP): verification/memory_benchmark.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
-	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/memory_benchmark.c $(CORE_SRCS)
+$(BENCHMARK_APP): benchmarks/memory_benchmark.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -std=c11 -O2 -Werror -UNDEBUG -o $@ benchmarks/memory_benchmark.c $(CORE_SRCS)
 
 $(VERIFY_APP): verification/break_patterns.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
 	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -std=c11 -O0 -UNDEBUG -o $@ verification/break_patterns.c $(CORE_SRCS)
@@ -117,8 +117,8 @@ $(INDEXED_LOOKUP_APP): verification/indexed_lookup.c $(CORE_SRCS) $(wildcard $(I
 $(PROTECTION_FAILURES_APP): verification/protection_failures.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) verification/expect_abort.h | $(BUILD_DIR)
 	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/protection_failures.c $(CORE_SRCS)
 
-$(PERFORMANCE_APP): verification/performance_benchmark.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
-	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/performance_benchmark.c $(CORE_SRCS)
+$(PERFORMANCE_APP): benchmarks/performance_benchmark.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ benchmarks/performance_benchmark.c $(CORE_SRCS)
 
 $(ALLOCATION_STATE_APP): verification/allocation_state.c $(CORE_SRCS) $(wildcard $(INC_DIR)/*.h $(SRC_DIR)/*.h) | $(BUILD_DIR)
 	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -I$(SRC_DIR) -std=c11 -O2 -Werror -UNDEBUG -o $@ verification/allocation_state.c $(CORE_SRCS)
