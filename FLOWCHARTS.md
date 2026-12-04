@@ -1,6 +1,6 @@
 # Allocator flowcharts
 
-These diagrams describe the simplified source. They omit low-level metadata assignments but retain the important decisions, failure paths and optional checks. Public operations acquire the allocator mutex once and invoke unlocked internal functions; normal exits release the mutex. A fatal protection diagnostic terminates the process rather than returning from the operation. `NULL` free is a no-op before locking. See [architecture](docs/ARCHITECTURE.md) for internal preconditions.
+These diagrams describe the simplified source. They omit low-level metadata assignments but retain the important decisions, failure paths and optional checks. Public operations acquire the allocator mutex once and invoke unlocked internal functions; normal exits release the mutex. A fatal protection diagnostic terminates the process rather than returning from the operation. `NULL` free is a no-op before locking. See the [README](README.md#architecture) for internal preconditions.
 
 ## Allocation (`allocUnlocked`)
 

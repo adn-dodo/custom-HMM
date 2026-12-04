@@ -2,7 +2,7 @@
 
 This document explains why the current HMM is organized as it is. The target is a maintainable Linux educational allocator using real positive and negative `sbrk()` for managed allocation storage, with integrity checks, synchronized operations and tested libc interposition. It is not intended to match every capability or the performance of glibc.
 
-The decisions below distinguish project constraints, architectural reasoning and measured comparisons. The reported measurements are historical experiments on the development machine, not general performance guarantees. See [benchmarks](../benchmarks/README.md) and [testing](TESTING.md) for evidence and reproduction.
+The decisions below distinguish project constraints, architectural reasoning and measured comparisons. The reported measurements are historical experiments on the development machine, not general performance guarantees. See [benchmarks](https://github.com/adn-dodo/custom-HMM/blob/hmm-v2-full-validation/benchmarks/README.md) and [testing](TESTING.md) for evidence and reproduction.
 
 ## 1. Heap backend — real `sbrk()`
 
@@ -67,7 +67,7 @@ Best Fit and bounded Best Fit reduced measured peak managed heap size and sample
 
 **Known cost.** In the controlled fragmentation experiment, requesting 480 bytes and then 4000 bytes caused an extra 4096 bytes of growth when the 4096-byte free block was encountered first, compared with zero growth when the 512-byte block came first. First Fit is order-dependent and its worst-case search is linear in the number of free blocks. It is not universally superior.
 
-Full methodology and experimental patches: [strategy evaluation](../benchmarks/results/fit-strategies/README.md).
+Full methodology and experimental patches: [strategy evaluation](https://github.com/adn-dodo/custom-HMM/blob/hmm-v2-full-validation/benchmarks/results/fit-strategies/README.md).
 
 ## 6. Splitting and immediate coalescing
 
@@ -110,7 +110,7 @@ Always allocating and copying is simpler but may require unnecessary additional 
 | Tail growth | 4356.43 | 2335.64 | 1.87x speedup; 4096 B less growth |
 | Tail shrink | 86.16 | 5267.77 | Slower; 32768 B returned instead of none |
 
-Baseline `74c4ec7`, improved `ab40868`; seven trials per variant. The shrink result deliberately exposes a trade-off: reclaiming memory costs time. See [realloc experiment](../benchmarks/results/README.md). The eleven consolidated resizing scenarios verify these paths independently of timing.
+Baseline `74c4ec7`, improved `ab40868`; seven trials per variant. The shrink result deliberately exposes a trade-off: reclaiming memory costs time. See [realloc experiment](https://github.com/adn-dodo/custom-HMM/blob/hmm-v2-full-validation/benchmarks/results/README.md). The eleven consolidated resizing scenarios verify these paths independently of timing.
 
 ## 9. Synchronization — one global mutex
 
@@ -130,7 +130,7 @@ Both release and debug maintain the bitmap, check local metadata and validate fr
 - **Poisoning:** fill the free payload beyond the intrusive links with `0xDD`, check it before relevant reuse and heap modifications. It cannot detect reads, identical-value writes, all corruption of links, or stale pointers after reallocation of the same address. A free payload containing only links has no separate poison region.
 - **Fail-fast:** detected corruption emits a fixed diagnostic and aborts. Attempting to continue could compound an inconsistent state. Ordinary allocation failure returns `NULL` instead.
 
-A release build (`-O2`) avoids the guard and poison costs; debug (`-O0 -g3`) enables both. This is a configuration trade-off, not two unrelated allocators. The 256-byte chunked `memcmp()` optimization retained poison coverage and reduced the median 10,000-object Python workload from 36.231 s to 7.511 s at identical `-O2` flags with both protections enabled (4.82x; three trials). The earlier unoptimized debug build exceeded the 60-second timeout. See [poison experiment](../benchmarks/results/poison-optimization/README.md).
+A release build (`-O2`) avoids the guard and poison costs; debug (`-O0 -g3`) enables both. This is a configuration trade-off, not two unrelated allocators. The 256-byte chunked `memcmp()` optimization retained poison coverage and reduced the median 10,000-object Python workload from 36.231 s to 7.511 s at identical `-O2` flags with both protections enabled (4.82x; three trials). The earlier unoptimized debug build exceeded the 60-second timeout. See [poison experiment](https://github.com/adn-dodo/custom-HMM/blob/hmm-v2-full-validation/benchmarks/results/poison-optimization/README.md).
 
 ## 11. Aligned allocation and libc interface
 
@@ -148,7 +148,7 @@ The native allocator is highly optimized for general-purpose workloads. Our requ
 
 The measured release workload slowdown was 2.97x (small), 2.04x (mixed) and 1.38x (bimodal). Individual allocation and deallocation latencies differed more. The exact contribution of locks, checks, traversal and system calls was not isolated through profiling. Process peak RSS is not an allocator-only footprint measurement.
 
-Retaining the current design is a scope decision, not an assertion that its performance is optimal. See [libc comparison](../benchmarks/results/libc-comparison/README.md).
+Retaining the current design is a scope decision, not an assertion that its performance is optimal. See [libc comparison](https://github.com/adn-dodo/custom-HMM/blob/hmm-v2-full-validation/benchmarks/results/libc-comparison/README.md).
 
 ## 13. Applying the software design references
 

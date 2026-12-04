@@ -23,7 +23,7 @@ The accessible book chapter listings and explanatory material informed this revi
 ## Project evidence
 
 - [Testing guide](TESTING.md): objectives, scenarios, expected behavior, reproduction and scope of coverage.
-- [Benchmark index](../benchmarks/README.md): measured metadata reduction, strategy selection, realloc, debug-poison optimization and native-libc comparisons.
+- [Benchmark index](https://github.com/adn-dodo/custom-HMM/blob/hmm-v2-full-validation/benchmarks/README.md): measured metadata reduction, strategy selection, realloc, debug-poison optimization and native-libc comparisons.
 - [Design decisions](DESIGN_DECISIONS.md): links each major choice to requirements, reasoning, experiments and limitations.
 
 The 4096-byte growth unit, 8192-byte trimming threshold and global mutex are engineering choices, not constants prescribed by the books or proved globally optimal by the measurements.
