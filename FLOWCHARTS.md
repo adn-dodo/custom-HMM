@@ -22,6 +22,24 @@ flowchart TD
     J --> K
     K --> L[Write optional allocation guard]
     L --> M([Return payload])
+
+    %% Semantic color palette
+    classDef entry fill:#DBEAFE,stroke:#2563EB,color:#1E3A8A,stroke-width:2px;
+    classDef decision fill:#FEF3C7,stroke:#D97706,color:#78350F,stroke-width:2px;
+    classDef operation fill:#EDE9FE,stroke:#7C3AED,color:#4C1D95,stroke-width:2px;
+    classDef heap fill:#CCFBF1,stroke:#0F766E,color:#134E4A,stroke-width:2px;
+    classDef protection fill:#FCE7F3,stroke:#DB2777,color:#831843,stroke-width:2px;
+    classDef recovery fill:#FFEDD5,stroke:#EA580C,color:#7C2D12,stroke-width:2px;
+    classDef success fill:#DCFCE7,stroke:#16A34A,color:#166534,stroke-width:2px;
+    classDef failure fill:#FEE2E2,stroke:#DC2626,color:#7F1D1D,stroke-width:2px;
+
+    class A entry;
+    class C,E,G,I decision;
+    class D,J operation;
+    class F heap;
+    class B,H,K,L protection;
+    class M success;
+    class N failure;
 ```
 
 Higher alignment follows the conservative aligned search, optionally splitting a leading free prefix before the same finalization path. Invalid list/index checks may abort rather than return null.
@@ -45,6 +63,23 @@ flowchart TD
     I --> J
     J --> K[Consider trimming]
     K --> Z
+
+    %% Semantic color palette
+    classDef entry fill:#DBEAFE,stroke:#2563EB,color:#1E3A8A,stroke-width:2px;
+    classDef decision fill:#FEF3C7,stroke:#D97706,color:#78350F,stroke-width:2px;
+    classDef operation fill:#EDE9FE,stroke:#7C3AED,color:#4C1D95,stroke-width:2px;
+    classDef heap fill:#CCFBF1,stroke:#0F766E,color:#134E4A,stroke-width:2px;
+    classDef protection fill:#FCE7F3,stroke:#DB2777,color:#831843,stroke-width:2px;
+    classDef recovery fill:#FFEDD5,stroke:#EA580C,color:#7C2D12,stroke-width:2px;
+    classDef success fill:#DCFCE7,stroke:#16A34A,color:#166534,stroke-width:2px;
+    classDef failure fill:#FEE2E2,stroke:#DC2626,color:#7F1D1D,stroke-width:2px;
+
+    class A entry;
+    class B,D,F,H decision;
+    class K heap;
+    class C,E,G,I,J protection;
+    class Z success;
+    class X failure;
 ```
 
 A double free is not a successful no-op; if detected, it aborts. Free-list and poison validation can also terminate the operation. The public `HmmFree` preserves `errno` on normal return.
@@ -74,6 +109,23 @@ flowchart TD
     P -- No --> Q([Return NULL; original remains live])
     P -- Yes --> R[Copy retained data, free original]
     R --> S([Return new pointer])
+
+    %% Semantic color palette
+    classDef entry fill:#DBEAFE,stroke:#2563EB,color:#1E3A8A,stroke-width:2px;
+    classDef decision fill:#FEF3C7,stroke:#D97706,color:#78350F,stroke-width:2px;
+    classDef operation fill:#EDE9FE,stroke:#7C3AED,color:#4C1D95,stroke-width:2px;
+    classDef heap fill:#CCFBF1,stroke:#0F766E,color:#134E4A,stroke-width:2px;
+    classDef protection fill:#FCE7F3,stroke:#DB2777,color:#831843,stroke-width:2px;
+    classDef recovery fill:#FFEDD5,stroke:#EA580C,color:#7C2D12,stroke-width:2px;
+    classDef success fill:#DCFCE7,stroke:#16A34A,color:#166534,stroke-width:2px;
+    classDef failure fill:#FEE2E2,stroke:#DC2626,color:#7F1D1D,stroke-width:2px;
+
+    class A entry;
+    class B,D,G,H,I,M,P decision;
+    class O,R operation;
+    class F,J,K,N protection;
+    class C,L,S success;
+    class E,X,Q failure;
 ```
 
 The libc adapter handles glibc-oriented zero-size and error semantics before calling these operations. `callocUnlocked` checks multiplication overflow, allocates the product and initializes exactly that requested byte count to zero.
@@ -106,6 +158,25 @@ flowchart TD
     P --> Z
     O -- Yes --> Q[Update surviving tail size or tail pointer and tracked break]
     Q --> Z
+
+    %% Semantic color palette
+    classDef entry fill:#DBEAFE,stroke:#2563EB,color:#1E3A8A,stroke-width:2px;
+    classDef decision fill:#FEF3C7,stroke:#D97706,color:#78350F,stroke-width:2px;
+    classDef operation fill:#EDE9FE,stroke:#7C3AED,color:#4C1D95,stroke-width:2px;
+    classDef heap fill:#CCFBF1,stroke:#0F766E,color:#134E4A,stroke-width:2px;
+    classDef protection fill:#FCE7F3,stroke:#DB2777,color:#831843,stroke-width:2px;
+    classDef recovery fill:#FFEDD5,stroke:#EA580C,color:#7C2D12,stroke-width:2px;
+    classDef success fill:#DCFCE7,stroke:#16A34A,color:#166534,stroke-width:2px;
+    classDef failure fill:#FEE2E2,stroke:#DC2626,color:#7F1D1D,stroke-width:2px;
+
+    class A entry;
+    class C,E,F,H,J,M,O decision;
+    class L,N operation;
+    class K,Q heap;
+    class B,D,G protection;
+    class I,P recovery;
+    class Z success;
+    class X failure;
 ```
 
 Full arena release includes initial alignment padding and bypasses the partial-release threshold. The full-release size must fit the signed `sbrk` argument; if not, trimming returns without releasing it. Growth and trimming validate metadata before trusting it; failure to grow leaves existing allocations live.
