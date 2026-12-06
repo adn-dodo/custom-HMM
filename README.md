@@ -179,13 +179,3 @@ Run the extended targets in that worktree, not this branch. This preserves the a
 ## Limitations
 
 This is an educational Linux allocator, not a universally compatible or hardened replacement for glibc. It assumes exclusive program-break ownership. It is not async-signal-safe, and a multithreaded `fork()` may inherit a locked mutex; no fork handlers are implemented. First Fit searches linearly, and high-alignment requests can cause avoidable heap growth. Diagnostic heap traversal may be expensive; index capacity persists through partial trimming. The mutex limits scalability. Canaries and poisoning cannot detect every overflow, invalid access, use-after-free or corrupted pointer. Simultaneous failure of old and replacement bitmap unmaps can leak the replacement mapping. Current tests establish evidence for the exercised workloads, not a proof of universal correctness.
-
-## References
-
-- Robert C. Martin, *Clean Code* (2008), chapters on names, functions and emergent design: clear responsibilities, meaningful names and eliminating duplicated rules.
-- Eric Freeman and Elisabeth Robson, *Head First Design Patterns*, 2nd ed. (2020): encapsulation and separating responsibilities. No pattern is introduced merely to demonstrate its use.
-- Doug Lea, [A Memory Allocator](https://gee.cs.oswego.edu/dl/html/malloc.html): allocator design trade-offs and coalescing.
-- GNU C Library, [Replacing malloc](https://sourceware.org/glibc/manual/latest/html_node/Replacing-malloc.html): interface and compatibility requirements.
-- Linux manual pages: [malloc(3)](https://man7.org/linux/man-pages/man3/malloc.3.html), [brk(2)](https://man7.org/linux/man-pages/man2/brk.2.html), [mmap(2)](https://man7.org/linux/man-pages/man2/mmap.2.html), [posix_memalign(3)](https://man7.org/linux/man-pages/man3/posix_memalign.3.html), [pthread_mutex_lock(3p)](https://man7.org/linux/man-pages/man3/pthread_mutex_lock.3p.html) and [fork(2)](https://man7.org/linux/man-pages/man2/fork.2.html).
-
-The books inform the design principles; platform documentation informs the technical contracts. The measured decisions are supported by our own experiments, not attributed to the books.
