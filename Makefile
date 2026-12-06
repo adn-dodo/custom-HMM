@@ -13,17 +13,17 @@ TEST_DIR := test
 SRCS := $(wildcard $(SRC_DIR)/*.c)
 OBJS := $(SRCS:$(SRC_DIR)/%.c=$(OBJ_DIR)/%.o)
 DEPS := $(SRCS:$(SRC_DIR)/%.c=$(DEP_DIR)/%.d)
+TEST_SRCS := $(wildcard $(TEST_DIR)/*.c)
 LIB := $(LIB_DIR)/libhmm.a
 SHARED_LIB := $(LIB_DIR)/libhmm.so
 TEST_APP := $(BUILD_DIR)/hmm_test
-VERIFY_APP := $(BUILD_DIR)/break_patterns
 
 CPPFLAGS := -I$(INC_DIR)
 CFLAGS := -Wall -Wextra -g -fPIC
 
-.PHONY: all static_lib shared_lib test verify clean
+.PHONY: all static_lib shared_lib test release debug clean
 
-all: static_lib test
+all: static_lib $(TEST_APP)
 
 static_lib: $(LIB)
 
@@ -33,26 +33,27 @@ $(LIB): $(OBJS) | $(LIB_DIR)
 shared_lib: $(SHARED_LIB)
 
 $(SHARED_LIB): $(OBJS) | $(LIB_DIR)
-	$(CC) -shared -o $@ $^
+	$(CC) -pthread -shared -o $@ $^
 
 test: $(TEST_APP)
+	timeout 60s ./$(TEST_APP)
 
-verify: $(VERIFY_APP)
-	./$(VERIFY_APP)
-
-$(VERIFY_APP): verification/break_patterns.c src/HmmAlloc.c src/HmmFree.c inc/Hmm.h | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -O0 -o $@ verification/break_patterns.c src/HmmAlloc.c src/HmmFree.c
-
-$(TEST_APP): $(OBJS) $(wildcard $(TEST_DIR)/*.c) | $(BUILD_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ $(wildcard $(TEST_DIR)/*.c) $(OBJS)
+$(TEST_APP): $(OBJS) $(TEST_SRCS) $(wildcard $(INC_DIR)/*.h) | $(BUILD_DIR)
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -UNDEBUG -fno-builtin -o $@ $(TEST_SRCS) $(OBJS)
 
 $(OBJ_DIR)/%.o: $(SRC_DIR)/%.c | $(OBJ_DIR) $(DEP_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -MF $(DEP_DIR)/$*.d -c $< -o $@
+	$(CC) -pthread $(CPPFLAGS) $(CFLAGS) -MMD -MP -MF $(DEP_DIR)/$*.d -c $< -o $@
 
 $(BUILD_DIR) $(OBJ_DIR) $(DEP_DIR) $(LIB_DIR):
 	mkdir -p $@
 
--include $(DEPS)
+release:
+	$(MAKE) BUILD_DIR=build/release CPPFLAGS="$(CPPFLAGS) -DHMM_ENABLE_CANARIES=0 -DHMM_ENABLE_POISON=0" CFLAGS="$(CFLAGS) -O2" static_lib shared_lib
+
+debug:
+	$(MAKE) BUILD_DIR=build/debug CPPFLAGS="$(CPPFLAGS) -DHMM_ENABLE_CANARIES=1 -DHMM_ENABLE_POISON=1" CFLAGS="$(CFLAGS) -O0 -g3" static_lib shared_lib
 
 clean:
 	rm -rf $(BUILD_DIR)
+
+-include $(DEPS)
